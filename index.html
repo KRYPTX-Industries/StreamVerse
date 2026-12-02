@@ -7,6 +7,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://api.themoviedb.org">
+<link rel="preconnect" href="https://image.tmdb.org">
+<link rel="preconnect" href="https://vidsrc.xyz">
+<link rel="preconnect" href="https://www.2embed.cc">
+<link rel="preconnect" href="https://multiembed.mov">
+<link rel="preconnect" href="https://embedsu.com">
+<link rel="preconnect" href="https://archive.org">
+<link rel="dns-prefetch" href="https://2embed.org">
+<link rel="dns-prefetch" href="https://www.youtube.com">
 <style>
 /* Layout: full-bleed cinematic hero, then horizontally scrolling poster rows; modal for details, overlay player */
 :root{
@@ -187,6 +196,10 @@ main{min-height:60vh}
 .player-bar{display:flex;align-items:center;gap:14px;padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px))}
 .player-bar b{font-family:var(--display);font-size:1.1rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .player iframe,.player video{flex:1;width:100%;min-height:0;border:0;background:#000}
+.player-load{position:absolute;left:0;right:0;bottom:0;top:0;display:grid;place-items:center;background:#000;z-index:5;pointer-events:none;transition:opacity .4s}
+.player-load.hide{opacity:0}
+.spinner{width:54px;height:54px;border:4px solid #fff3;border-top-color:var(--red);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .prog{position:absolute;left:10px;right:10px;bottom:6px;height:3px;background:#ffffff40;border-radius:2px;z-index:2}
 .prog i{display:block;height:100%;background:var(--red);border-radius:2px}
 .card.wide .info{padding-bottom:14px}
@@ -196,6 +209,41 @@ main{min-height:60vh}
 .server-bar::-webkit-scrollbar{display:none}
 .server-bar .lbl{color:var(--muted);font-size:.8rem;white-space:nowrap;flex:none;margin-right:4px}
 .server-bar .chip{padding:5px 12px;font-size:.8rem;white-space:nowrap;flex:none}
+
+/* Watch Party */
+.party-page{max-width:1200px;margin:0 auto}
+.party-create{max-width:640px;margin:0 auto;text-align:center}
+.party-create h1{font-family:var(--display);font-size:2rem;margin:0 0 8px}
+.party-actions{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin:24px 0}
+.party-join{display:flex;gap:8px}
+.party-join input{text-transform:uppercase;letter-spacing:.1em;font-weight:700;width:120px;text-align:center}
+.party-info{text-align:left;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:18px 22px;margin-top:28px}
+.party-info ul{margin:8px 0;padding-left:20px}
+.party-info li{margin:6px 0;color:#d4d4d8}
+.party-room{display:flex;flex-direction:column;gap:16px}
+.party-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.party-code{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:8px 14px;font-size:.9rem}
+.party-code b{color:var(--good);font-family:var(--display);font-size:1.1rem;letter-spacing:.05em}
+.party-layout{display:grid;grid-template-columns:1fr 340px;gap:16px}
+@media (max-width:860px){.party-layout{grid-template-columns:1fr}}
+.party-player{background:#000;border-radius:8px;overflow:hidden;min-height:300px;aspect-ratio:16/9;position:relative;display:flex}
+.party-player video{width:100%;height:100%;object-fit:contain;flex:1}
+.party-player .player-load{position:absolute;inset:0}
+.party-sidebar{display:flex;flex-direction:column;gap:16px}
+.party-section{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:14px}
+.party-section h3{margin:0 0 10px;font-size:1rem}
+.participant-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.participant-tile{position:relative;aspect-ratio:4/3;background:var(--bg3);border-radius:6px;overflow:hidden}
+.participant-tile video{width:100%;height:100%;object-fit:cover}
+.participant-name{position:absolute;bottom:4px;left:4px;background:#000a;color:#fff;padding:2px 6px;border-radius:3px;font-size:.72rem}
+.party-btns{display:flex;gap:8px;margin-bottom:12px}
+.party-btns .btn{flex:1;justify-content:center;font-size:.85rem;padding:8px}
+.party-btns .btn.off{opacity:.5;background:#444}
+.party-volumes{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.party-volumes label{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--muted)}
+.party-volumes input{flex:1;accent-color:var(--red)}
+.party-section .btn{width:100%;justify-content:center;margin-top:8px}
+.party-local-preview{display:none}
 
 /* Gate screens */
 .gate{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding-block:60px;text-align:center;background:radial-gradient(ellipse at top,#3a0508 0%,var(--bg) 60%)}
@@ -237,6 +285,7 @@ footer a{color:#ccc}
 <div id="layer"></div>
 <div class="toast" id="toast" hidden></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
 /* ---------- helpers ---------- */
@@ -263,7 +312,8 @@ const ICON = {
   fs: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
   download: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
-  shield: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/></svg>'
+  shield: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/></svg>',
+  reload: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v5h-5"/></svg>'
 };
 
 /* ---------- state ---------- */
@@ -272,10 +322,15 @@ const ICON = {
    A visitor can still enter their own key (profile menu → Change TMDB key) to override it.
    Note: any key in client-side JavaScript is visible to anyone who views the page source. */
 const BUILT_IN_KEY = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI5YzM4ZGFiYzlhZWQxOTgwYzc2ZDMyODhjNGNlMWUwMyIsIm5iZiI6MTc5MTAyMzA1Ny40MTYsInN1YiI6IjZhYzBkN2QxNGZiOTYxYjY4NDU3OTA5MyIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.9W3F24qWNdLtG_bDi05dlxttb3q386qTILOGauQ___4';
-let KEY = store.get('sv_key', '') || BUILT_IN_KEY;
+/* The built-in key is used by default for everyone. A visitor who enters their own
+   key (profile → Change TMDB key) overrides it; if that visitor key is later rejected
+   by TMDB, we automatically fall back to the built-in key. */
+let KEY = (store.get('sv_useown', false) ? store.get('sv_key', '') : '') || BUILT_IN_KEY;
 /* Ad-block / sandbox toggle for embed playback. Some embed servers detect the sandbox
    and refuse to play — visitors can turn it off via the shield button in the player bar. */
 let ADBLOCK = store.get('sv_adblock', false);
+/* Video quality preference: 'auto' (balanced), 'high' (HD — best picture, may buffer more), 'low' (SD — less data, loads faster). */
+let QUALITY = store.get('sv_quality', 'auto');
 const REGIONS = {US:'United States',GB:'United Kingdom',CA:'Canada',AU:'Australia',IN:'India',IE:'Ireland',DE:'Germany',FR:'France',ES:'Spain',IT:'Italy',NL:'Netherlands',SE:'Sweden',NO:'Norway',DK:'Denmark',BR:'Brazil',MX:'Mexico',AR:'Argentina',JP:'Japan',KR:'South Korea',ZA:'South Africa',NG:'Nigeria',KE:'Kenya',EG:'Egypt',AE:'UAE',SA:'Saudi Arabia',TR:'Turkey',PH:'Philippines',ID:'Indonesia'};
 const guessRegion = () => { const r = (navigator.language || 'en-US').split('-')[1]; return REGIONS[r] ? r : 'US'; };
 let REGION = store.get('sv_region', guessRegion());
@@ -307,7 +362,7 @@ function tmdb(path, params = {}) {
   cache.set(ck, p); p.catch(() => cache.delete(ck));
   return p;
 }
-const img = (p, size = 'w342') => p ? IMG + size + esc(p) : '';
+const img = (p, size = 'w185') => p ? IMG + size + esc(p) : '';
 
 /* Internet Archive categories. Values go inside collection:( … ); both name spellings are listed because collection names are case-sensitive. */
 const FREE_COLLECTIONS = [
@@ -374,7 +429,11 @@ function archive({ collection = 'feature_films', q = '', page = 1, rows = 36 } =
 const plain = html => { const d = new DOMParser().parseFromString(Array.isArray(html) ? html.join(' ') : String(html || ''), 'text/html'); return (d.body.textContent || '').replace(/\s+/g, ' ').trim(); };
 
 function handleErr(e) {
-  if (e && e.code === 'bad_key') { toast('Your TMDB key was rejected. Please enter it again.'); KEY = ''; store.set('sv_key', ''); setTimeout(showSetup, 600); }
+  if (e && e.code === 'bad_key') {
+    store.set('sv_key', ''); store.set('sv_useown', false);
+    if (BUILT_IN_KEY) { KEY = BUILT_IN_KEY; toast('Reverted to the default TMDB key.'); route(); }
+    else { toast('Your TMDB key was rejected. Please enter it again.'); KEY = ''; setTimeout(showSetup, 600); }
+  }
   else if (e && e.code === 'no_key') {}
   else { console.warn(e); toast('Could not load some titles. Check your connection.'); }
 }
@@ -405,7 +464,7 @@ function showSetup(msg = '') {
     if (!k) return ($('#keyerr').textContent = 'Paste your key first.');
     $('#keyerr').textContent = 'Checking your key…';
     KEY = k;
-    try { await tmdb('/configuration'); store.set('sv_key', k); boot(); }
+    try { await tmdb('/configuration'); store.set('sv_key', k); store.set('sv_useown', true); boot(); }
     catch (err) { KEY = ''; $('#keyerr').textContent = err.code === 'bad_key' ? 'TMDB rejected that key. Copy it again from Settings → API.' : 'Could not reach TMDB. Check your internet connection and try again.'; }
   };
   $('#skip').onclick = () => { store.set('sv_skipkey', true); boot(); };
@@ -458,7 +517,7 @@ function shell() {
     <a class="logo" href="#home">Stream<span>Verse</span></a>
     <ul class="nav-links">
       <li><a href="#home">Home</a></li><li><a href="#tv">TV Shows</a></li><li><a href="#movies">Movies</a></li>
-      <li><a href="#new">New &amp; Popular</a></li><li><a href="#free">Free to Watch</a></li><li><a href="#list">My List</a></li>
+      <li><a href="#new">New &amp; Popular</a></li><li><a href="#free">Free to Watch</a></li><li><a href="#list">My List</a></li><li><a href="#party">Watch Party</a></li>
     </ul>
     <div class="nav-right">
       <label class="search">${ICON.search}<input id="q" type="search" placeholder="Search" aria-label="Search"></label>
@@ -467,8 +526,10 @@ function shell() {
     </div>
     <div class="menu" id="menu" hidden>
       <button data-act="profiles">Switch profile</button>
+      <button data-act="quality">Video quality: ${QUALITY === 'high' ? 'HD' : QUALITY === 'low' ? 'SD' : 'Auto'}</button>
       <button data-act="key">${KEY ? 'Change TMDB key' : 'Connect TMDB key'}</button>
-      <hr><button data-act="clear">Clear my list and ratings</button>
+      <hr><button data-act="clearhist">Clear watch history</button>
+      <button data-act="clear">Clear my list and ratings</button>
     </div>
   </header>
   <main id="main"></main>
@@ -486,8 +547,16 @@ function shell() {
   $('#menu').onclick = e => {
     const a = e.target.closest('button')?.dataset.act;
     if (a === 'profiles') showProfiles();
+    if (a === 'quality') {
+      QUALITY = QUALITY === 'auto' ? 'high' : QUALITY === 'high' ? 'low' : 'auto';
+      store.set('sv_quality', QUALITY);
+      const label = QUALITY === 'high' ? 'HD' : QUALITY === 'low' ? 'SD' : 'Auto';
+      toast('Video quality: ' + label + (QUALITY === 'low' ? ' — less data, loads faster' : QUALITY === 'high' ? ' — best picture' : ' — balanced'));
+      shell(); route();
+    }
     if (a === 'key') { store.set('sv_skipkey', false); showSetup(); }
-    if (a === 'clear') { store.set(pkey('list'), []); store.set(pkey('rate'), {}); store.set(pkey('hist'), []); toast('Cleared'); route(); }
+    if (a === 'clearhist') { store.set(pkey('hist'), []); store.set(pkey('prog'), {}); toast('Watch history cleared'); route(); }
+    if (a === 'clear') { store.set(pkey('list'), []); store.set(pkey('rate'), {}); store.set(pkey('hist'), []); store.set(pkey('prog'), {}); toast('Cleared'); route(); }
   };
   const q = $('#q');
   q.oninput = debounce(() => { const v = q.value.trim(); if (v) { if (location.hash !== '#search') location.hash = 'search'; else route(); } else if (location.hash === '#search') location.hash = 'home'; }, 350);
@@ -503,7 +572,7 @@ function makeCard(it, type) {
   el.setAttribute('aria-label', title);
   const score = it.vote_average ? `<span class="score">${Math.round(it.vote_average * 10)}% match</span> · ` : '';
   const isNew = (it.release_date || it.first_air_date || '') >= new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-  el.innerHTML = (it.poster_path ? `<img loading="lazy" src="${img(it.poster_path)}" alt="">` : `<div class="noimg">${esc(title)}</div>`)
+  el.innerHTML = (it.poster_path ? `<img loading="lazy" decoding="async" src="${img(it.poster_path)}" alt="">` : `<div class="noimg">${esc(title)}</div>`)
     + (isNew ? '<span class="badge">New</span>' : '')
     + `<div class="info"><b>${esc(title)}</b><span>${score}${esc(yearOf(it))}${type === 'tv' ? ' · Series' : ''}</span></div>`;
   el.onclick = () => openDetails(type, it.id);
@@ -513,7 +582,7 @@ function makeTopCard(it, type, i) {
   type = it.media_type || type;
   const el = document.createElement('button'); el.className = 'card top';
   el.setAttribute('aria-label', `Number ${i + 1}: ${it.title || it.name}`);
-  el.innerHTML = `<span class="num">${i + 1}</span><span class="p">${it.poster_path ? `<img loading="lazy" src="${img(it.poster_path)}" alt="">` : `<span class="noimg">${esc(it.title || it.name)}</span>`}</span>`;
+  el.innerHTML = `<span class="num">${i + 1}</span><span class="p">${it.poster_path ? `<img loading="lazy" decoding="async" src="${img(it.poster_path)}" alt="">` : `<span class="noimg">${esc(it.title || it.name)}</span>`}</span>`;
   el.onclick = () => openDetails(type, it.id);
   return el;
 }
@@ -582,7 +651,17 @@ function viewHome(main) {
   }
   main.appendChild(rows);
   const hist = history();
-  if (hist.length) rows.appendChild(row('Continue Watching', () => hist, { make: makeFreeCard, wide: true }));
+  if (hist.length) {
+    const cw = row('Continue Watching', () => hist, { make: makeFreeCard, wide: true });
+    /* Small "Clear" button next to the Continue Watching heading */
+    const clr = document.createElement('button');
+    clr.className = 'chip';
+    clr.style.cssText = 'margin-left:10px;padding:2px 12px;font-size:.7rem;vertical-align:middle;border-color:var(--line)';
+    clr.textContent = 'Clear history';
+    clr.onclick = () => { store.set(pkey('hist'), []); store.set(pkey('prog'), {}); toast('Watch history cleared'); route(); };
+    cw.querySelector('h2').appendChild(clr);
+    rows.appendChild(cw);
+  }
   if (KEY) {
     rows.appendChild(row('Trending Now', () => res(tmdb('/trending/all/week'))));
     rows.appendChild(row('Top 10 Movies Today', () => res(tmdb('/trending/movie/day')).then(r => r.slice(0, 10)), { make: makeTopCard, type: 'movie' }));
@@ -621,7 +700,7 @@ function hero() {
     const picks = list.filter(x => x.backdrop_path && x.media_type !== 'person').slice(0, 6);
     if (!picks.length) return;
     let i = 0;
-    h.innerHTML = picks.map((p, k) => `<img class="hero-bg ${k ? '' : 'show'}" src="${img(p.backdrop_path, 'original')}" alt="">`).join('')
+    h.innerHTML = picks.map((p, k) => `<img class="hero-bg ${k ? '' : 'show'}" src="${img(p.backdrop_path, 'w1280')}" alt="">`).join('')
       + `<div class="hero-copy pad"></div><div class="dots">${picks.map((_, k) => `<button aria-label="Show title ${k + 1}" class="${k ? '' : 'on'}"></button>`).join('')}</div>`;
     const show = k => {
       i = k; const p = picks[k], type = p.media_type;
@@ -919,13 +998,26 @@ function openFree(doc) {
       <p class="small">Hosted by the Internet Archive. <a href="https://archive.org/details/${esc(doc.identifier)}" target="_blank" rel="noopener">View on archive.org</a></p></div></div>`);
   $('#fbtns', modal).append(listButton({ type: 'free', identifier: doc.identifier, title: doc.title, year: doc.year }));
   const pr = progress()[doc.identifier];
-  if (pr && pr.t > 30) $('#fplay', modal).innerHTML = `${ICON.play} Resume from ${fmtTime(pr.t)}`;
-  $('#fplay', modal).onclick = () => {
+  const hasProgress = pr && pr.t > 30 && pr.d && pr.t < pr.d - 30;
+  const addToHistory = () => {
     const h = history().filter(x => x.identifier !== doc.identifier);
     h.unshift({ identifier: doc.identifier, title: doc.title, year: doc.year, description: desc.slice(0, 600) });
     store.set(pkey('hist'), h.slice(0, 20));
-    playFree(doc);
   };
+  if (hasProgress) {
+    /* Show Resume + Start over buttons when there's saved progress */
+    const play = $('#fplay', modal);
+    play.className = 'btn green';
+    play.innerHTML = `${ICON.play} Resume from ${fmtTime(pr.t)}`;
+    play.onclick = () => { addToHistory(); playFree(doc, false); };
+    const restart = document.createElement('button');
+    restart.className = 'btn grey';
+    restart.innerHTML = `${ICON.play} Start over`;
+    restart.onclick = () => { addToHistory(); playFree(doc, true); };
+    $('#fdl', modal).insertAdjacentElement('beforebegin', restart);
+  } else {
+    $('#fplay', modal).onclick = () => { addToHistory(); playFree(doc); };
+  }
   // Resolve the direct MP4 file URL so the Download button saves the actual video
   findArchiveFile(doc.identifier).then(file => {
     const dl = $('#fdl', modal);
@@ -943,16 +1035,25 @@ async function findArchiveFile(id) {
   try {
     const m = await fetch(`https://archive.org/metadata/${id}`).then(r => r.json());
     const mp4 = (m.files || []).filter(f => /\.mp4$/i.test(f.name) && !/sample|trailer/i.test(f.name));
-    return mp4.find(f => /^h\.264$/i.test(f.format)) || mp4.find(f => /h\.264/i.test(f.format) && !/hd/i.test(f.format)) || mp4.find(f => /mpeg4/i.test(f.format)) || mp4[0] || null;
+    if (QUALITY === 'high') {
+      /* Prefer HD / largest h.264 file for best picture */
+      return mp4.find(f => /h\.264.*hd/i.test(f.format)) || mp4.find(f => /^h\.264$/i.test(f.format)) || mp4.find(f => /h\.264/i.test(f.format)) || mp4[0] || null;
+    } else if (QUALITY === 'low') {
+      /* Prefer smaller MPEG4 / non-HD files to use less data and load faster */
+      return mp4.find(f => /mpeg4/i.test(f.format)) || mp4.find(f => /h\.264/i.test(f.format) && !/hd/i.test(f.format)) || mp4[0] || null;
+    } else {
+      /* Auto: balanced — prefer standard h.264 (not HD, not tiny MPEG4) */
+      return mp4.find(f => /^h\.264$/i.test(f.format)) || mp4.find(f => /h\.264/i.test(f.format) && !/hd/i.test(f.format)) || mp4.find(f => /mpeg4/i.test(f.format)) || mp4[0] || null;
+    }
   } catch { return null; }
 }
-/* Plays the film's MP4 in our own player (with resume). Falls back to the Internet Archive's embedded player. */
-async function playFree(doc) {
+/* Plays the film's MP4 in our own player. restart=true skips resume and starts from 0. Falls back to the Internet Archive's embedded player. */
+async function playFree(doc, restart = false) {
   const id = doc.identifier;
   const file = await findArchiveFile(id);
   if (!file) return openPlayer(`https://archive.org/embed/${id}?autoplay=1`, doc.title);
   const src = `https://archive.org/download/${id}/${file.name.split('/').map(encodeURIComponent).join('/')}`;
-  openVideo(src, doc.title, id, () => openPlayer(`https://archive.org/embed/${id}?autoplay=1`, doc.title));
+  openVideo(src, doc.title, id, () => openPlayer(`https://archive.org/embed/${id}?autoplay=1`, doc.title), restart);
 }
 
 function playerShell(title, opts = {}) {
@@ -960,13 +1061,18 @@ function playerShell(title, opts = {}) {
   const p = document.createElement('div'); p.className = 'player';
   const hasServers = opts.servers && opts.servers.length;
   const sbar = hasServers
-    ? `<div class="server-bar"><span class="lbl">Server:</span>${opts.servers.map((s, i) => `<button class="chip svc${i === 0 ? ' on' : ''}" data-s="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`
+    ? `<div class="server-bar"><span class="lbl">Server:</span>${opts.servers.map((s, i) => `<button class="chip svc${i === 0 ? ' on' : ''}" data-s="${esc(s.id)}">${esc(s.name)}</button>`).join('')}<span class="lbl" style="margin-left:auto;opacity:.6">Stuttering? Switch server</span></div>`
+    : '';
+  const qLabel = QUALITY === 'high' ? 'HD' : QUALITY === 'low' ? 'SD' : 'Auto';
+  const qbtn = hasServers
+    ? `<button class="icon-btn" data-a="q" aria-label="Video quality" title="Quality: ${qLabel}" style="margin-left:auto;font-size:.72rem;font-weight:700">${qLabel}</button>`
     : '';
   const abtn = hasServers
-    ? `<button class="icon-btn${ADBLOCK ? ' on' : ''}" data-a="ab" aria-label="Toggle ad-block" title="Ad-block: ${ADBLOCK ? 'ON' : 'OFF'}" style="margin-left:auto">${ICON.shield}</button>`
+    ? `<button class="icon-btn${ADBLOCK ? ' on' : ''}" data-a="ab" aria-label="Toggle ad-block" title="Ad-block: ${ADBLOCK ? 'ON' : 'OFF'}">${ICON.shield}</button>`
     : '';
-  const fsStyle = hasServers ? '' : 'margin-left:auto';
-  p.innerHTML = `<div class="player-bar"><button class="icon-btn" data-a="back" aria-label="Back">${ICON.back}</button><b></b>${abtn}<button class="icon-btn" data-a="fs" aria-label="Fullscreen" title="Fullscreen" style="${fsStyle}">${ICON.fs}</button></div>${sbar}`;
+  const rbtn = `<button class="icon-btn" data-a="rl" aria-label="Reload video" title="Reload video (if it stops)" style="${hasServers ? '' : 'margin-left:auto'}">${ICON.reload}</button>`;
+  const fsStyle = '';
+  p.innerHTML = `<div class="player-bar"><button class="icon-btn" data-a="back" aria-label="Back">${ICON.back}</button><b></b>${qbtn}${abtn}${rbtn}<button class="icon-btn" data-a="fs" aria-label="Fullscreen" title="Fullscreen" style="${fsStyle}">${ICON.fs}</button></div>${sbar}`;
   $('b', p).textContent = title;
   $('[data-a=back]', p).onclick = closePlayer;
   $('[data-a=fs]', p).onclick = () => {
@@ -974,6 +1080,18 @@ function playerShell(title, opts = {}) {
     else (p.requestFullscreen ? p.requestFullscreen() : Promise.reject()).catch(() => toast('Fullscreen is not available in this browser. Use the player\'s own fullscreen button.'));
   };
   if (hasServers) {
+    $('[data-a=q]', p).onclick = () => {
+      QUALITY = QUALITY === 'auto' ? 'high' : QUALITY === 'high' ? 'low' : 'auto';
+      store.set('sv_quality', QUALITY);
+      const label = QUALITY === 'high' ? 'HD' : QUALITY === 'low' ? 'SD' : 'Auto';
+      const btn = $('[data-a=q]', p);
+      btn.textContent = label;
+      btn.title = 'Quality: ' + label;
+      /* Reload current video with the new quality setting */
+      const active = p.querySelector('.server-bar .chip.on')?.dataset.s || opts.servers[0].id;
+      if (p._buildSrc) { p._src = p._buildSrc(active); setPlayerSrc(p, p._src); }
+      toast('Quality: ' + label + (QUALITY === 'low' ? ' — less data, loads faster' : QUALITY === 'high' ? ' — best picture, may buffer more' : ' — balanced'));
+    };
     $('[data-a=ab]', p).onclick = () => {
       ADBLOCK = !ADBLOCK;
       store.set('sv_adblock', ADBLOCK);
@@ -984,6 +1102,32 @@ function playerShell(title, opts = {}) {
       toast(ADBLOCK ? 'Ad-block ON — if the video says "remove sandbox", turn it off.' : 'Ad-block OFF — reload the video if needed.');
     };
   }
+  /* Reload button — retry when a video stops mid-playback */
+  $('[data-a=rl]', p).onclick = () => {
+    const iframe = p.querySelector('iframe');
+    const video = p.querySelector('video');
+    if (iframe) {
+      if (p._src) {
+        /* Embed player — use setPlayerSrc which handles sandbox + spinner */
+        setPlayerSrc(p, p._src);
+      } else {
+        /* Trailer / archive embed iframe — clear and re-set src */
+        const src = iframe.src;
+        iframe.src = 'about:blank';
+        setTimeout(() => { iframe.src = src; }, 100);
+      }
+      toast('Reloading video… if it keeps stopping, try another server.');
+    } else if (video) {
+      /* Archive video — reload from current position */
+      const pos = video.currentTime || 0;
+      video.load();
+      video.addEventListener('loadedmetadata', () => {
+        video.currentTime = pos;
+        video.play().catch(() => {});
+      }, { once: true });
+      toast('Reconnecting…');
+    }
+  };
   if (opts.onServer) {
     p.querySelectorAll('.server-bar .chip').forEach(c => c.onclick = () => {
       p.querySelectorAll('.server-bar .chip').forEach(x => x.classList.toggle('on', x === c));
@@ -995,41 +1139,66 @@ function playerShell(title, opts = {}) {
 }
 /* Replace the current iframe/video inside a player with a new source (used when switching servers) */
 function setPlayerSrc(p, src) {
-  p.querySelectorAll('iframe, video').forEach(el => el.remove());
+  p.querySelectorAll('iframe, video, .player-load').forEach(el => el.remove());
   /* When ADBLOCK is on, sandbox locks the embed: scripts + same-origin so the video plays,
      but NO popups, NO top-navigation, NO modals — blocks pop-up ads, redirects, fake alerts.
      Some embed servers detect sandbox and refuse to play; toggle it off via the shield button. */
   const sandbox = ADBLOCK ? ' sandbox="allow-scripts allow-same-origin"' : '';
+  p.insertAdjacentHTML('beforeend', '<div class="player-load"><div class="spinner"></div></div>');
   p.insertAdjacentHTML('beforeend', `<iframe src="${esc(src)}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="origin"${sandbox}></iframe>`);
+  const loader = p.querySelector('.player-load');
+  const iframe = p.querySelector('iframe');
+  const hide = () => { if (loader && loader.isConnected) loader.classList.add('hide'); };
+  iframe.addEventListener('load', hide);
+  /* Fallback: hide spinner after 6s — some embeds fire load late or never (cross-origin) */
+  setTimeout(hide, 6000);
 }
 /* Open a movie or TV episode using embed streaming servers, with a server selector in the player bar */
 function openEmbed(type, id, title, season, episode) {
   const list = SERVERS[type] || SERVERS.movie;
   const buildSrc = s => {
     const srv = list.find(x => x.id === s) || list[0];
-    return type === 'tv' ? srv.url(id, season, episode) : srv.url(id);
+    let url = type === 'tv' ? srv.url(id, season, episode) : srv.url(id);
+    /* VidSrc supports ?hq=1 for high-quality stream; low quality uses the default endpoint */
+    if (QUALITY === 'high' && srv.id === 'vidsrc') url += (url.includes('?') ? '&' : '?') + 'hq=1';
+    return url;
   };
   const label = title + (type === 'tv' ? ` · S${season} E${episode}` : '');
   const p = playerShell(label, {
     servers: list,
     onServer: sid => { p._src = buildSrc(sid); setPlayerSrc(p, p._src); toast('Switched server — if it still won\'t load, try another or toggle the shield off.'); }
   });
+  p._buildSrc = buildSrc;
   p._src = buildSrc(list[0].id);
   setPlayerSrc(p, p._src);
   toast(ADBLOCK ? 'Ad-block is ON. If the video won\'t load, tap the shield to turn it off.' : 'If the video won\'t load, try another server.');
 }
 function openPlayer(src, title) {
   const p = playerShell(title);
+  p.insertAdjacentHTML('beforeend', '<div class="player-load"><div class="spinner"></div></div>');
   p.insertAdjacentHTML('beforeend', `<iframe src="${esc(src)}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>`);
+  const loader = p.querySelector('.player-load');
+  const iframe = p.querySelector('iframe');
+  const hide = () => { if (loader && loader.isConnected) loader.classList.add('hide'); };
+  iframe.addEventListener('load', hide);
+  setTimeout(hide, 6000);
 }
-function openVideo(src, title, id, onFail) {
+function openVideo(src, title, id, onFail, restart = false) {
   const p = playerShell(title);
+  p.insertAdjacentHTML('beforeend', '<div class="player-load"><div class="spinner"></div></div>');
+  const loader = p.querySelector('.player-load');
   const v = document.createElement('video');
   v.controls = true; v.autoplay = true; v.playsInline = true; v.preload = 'auto'; v.src = src;
   p.appendChild(v);
+  const hide = () => { if (loader && loader.isConnected) loader.classList.add('hide'); };
+  v.addEventListener('loadedmetadata', hide, { once: true });
+  v.addEventListener('canplay', hide, { once: true });
+  setTimeout(hide, 8000);
   const saved = progress()[id];
   v.addEventListener('loadedmetadata', () => {
-    if (saved && saved.t > 30 && saved.t < v.duration - 60) { v.currentTime = saved.t; toast('Resuming from ' + fmtTime(saved.t)); }
+    /* Resume from saved position unless restart was explicitly requested */
+    if (!restart && saved && saved.t > 30 && saved.t < v.duration - 60) { v.currentTime = saved.t; toast('Resuming from ' + fmtTime(saved.t)); }
+    else if (restart) { v.currentTime = 0; toast('Starting from the beginning.'); }
   }, { once: true });
   let last = 0;
   const save = (force) => {
@@ -1042,6 +1211,31 @@ function openVideo(src, title, id, onFail) {
   v.addEventListener('timeupdate', () => save(false));
   v.addEventListener('pause', () => save(true));
   v.addEventListener('ended', () => save(true));
+  /* Show spinner again when the video buffers mid-playback, hide when it resumes */
+  v.addEventListener('waiting', () => { if (loader && loader.isConnected) loader.classList.remove('hide'); });
+  v.addEventListener('playing', () => { if (loader && loader.isConnected) loader.classList.add('hide'); });
+  /* Auto-recovery: if the video stalls for more than 15 seconds, try reloading from current position */
+  let stallTimer = null;
+  let reloadAttempts = 0;
+  v.addEventListener('waiting', () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      if (v.readyState < 3 && reloadAttempts < 3) {
+        reloadAttempts++;
+        toast('Connection stalled — reconnecting (' + reloadAttempts + ')…');
+        const pos = v.currentTime || 0;
+        v.load();
+        v.addEventListener('loadedmetadata', () => {
+          v.currentTime = pos;
+          v.play().catch(() => {});
+        }, { once: true });
+      } else if (reloadAttempts >= 3) {
+        toast('Video keeps stalling. Try a lower quality or check your connection.');
+      }
+    }, 15000);
+  });
+  v.addEventListener('playing', () => { clearTimeout(stallTimer); reloadAttempts = 0; });
+  v.addEventListener('canplay', () => { clearTimeout(stallTimer); });
   v.addEventListener('error', () => { if (v.isConnected && onFail) onFail(); }, { once: true });
   p._save = () => save(true);
 }
@@ -1051,8 +1245,457 @@ function closePlayer() {
   if (!$('.modal-back')) document.body.style.overflow = '';
 }
 
+/* ---------- WATCH PARTY (sync + WebRTC voice/video) ---------- */
+/* Backend: Supabase (database + realtime). Paste your project URL + anon key below.
+   Setup: run supabase_setup.sql in Supabase SQL editor, then paste URL + key here. */
+const SUPABASE_URL = 'https://supabase.com/dashboard/project/xgrxaxlhubjuzakzwjux';
+const SUPABASE_ANON_KEY = 'sb_publishable_ZZTg-h-SP2jA8eRRsBHjTg_jB4ty9aM';
+const RTC_ICES = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  /* Free TURN relay (Open Relay) — works but rate-limited. For production, use a paid TURN service. */
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+];
+let sb = null;
+let party = {
+  code: null, isHost: false,
+  userId: store.get('sv_partyuid', null) || (crypto.randomUUID ? crypto.randomUUID() : 'p' + Date.now() + Math.random().toString(36).slice(2)),
+  userName: store.get('sv_partyname', null) || ('Guest' + Math.floor(Math.random() * 999)),
+  channel: null, videoEl: null, movieDoc: null, roomState: null,
+  peers: new Map(), localStream: null, remoteStreams: new Map(),
+  movieVol: 1, voiceVol: 1, micOn: true, camOn: false,
+  syncTimer: null, dbTimer: null
+};
+store.set('sv_partyuid', party.userId);
+store.set('sv_partyname', party.userName);
+
+function initSupabase() {
+  if (sb || !SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase) return null;
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
+  return sb;
+}
+
+const partyCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
+
+/* Create a room — host flow */
+async function partyCreate(movieDoc) {
+  if (!initSupabase()) return toast('Set up Supabase first — paste URL + key in the code.');
+  const code = partyCode();
+  party.code = code; party.isHost = true; party.movieDoc = movieDoc;
+  try {
+    await sb.from('watch_rooms').insert({
+      code, host_id: party.userId,
+      movie_identifier: movieDoc?.identifier || null,
+      movie_title: movieDoc?.title || null,
+      is_playing: false, playback_pos: 0
+    });
+    await sb.from('watch_participants').insert({
+      room_code: code, user_id: party.userId, name: party.userName, is_host: true
+    });
+    partyEnterRoom(code);
+  } catch (e) { console.error(e); toast('Could not create room. Check Supabase setup.'); }
+}
+
+/* Join an existing room with a code */
+async function partyJoin(code) {
+  if (!initSupabase()) return toast('Set up Supabase first.');
+  code = code.trim().toUpperCase();
+  if (!code) return toast('Enter a room code.');
+  try {
+    const { data: room } = await sb.from('watch_rooms').select('*').eq('code', code).single();
+    if (!room) return toast('Room not found. Check the code.');
+    await sb.from('watch_participants').upsert({
+      room_code: code, user_id: party.userId, name: party.userName, is_host: false
+    }, { onConflict: 'room_code,user_id' });
+    party.code = code; party.isHost = false;
+    party.roomState = room;
+    party.movieDoc = room.movie_identifier ? { identifier: room.movie_identifier, title: room.movie_title } : null;
+    partyEnterRoom(code);
+  } catch (e) { console.error(e); toast('Could not join room.'); }
+}
+
+/* Enter the room — set up realtime channel + sync + WebRTC */
+function partyEnterRoom(code) {
+  if (location.hash !== '#party') { location.hash = 'party'; }
+  else { route(); }
+  party.channel = sb.channel('party:' + code, { config: { broadcast: { self: false }, presence: { key: party.userId } } });
+  /* Presence: track who's in the room */
+  party.channel.on('presence', { event: 'sync' }, () => partyUpdateParticipants(party.channel.presenceState()));
+  /* Sync events: play, pause, seek, periodic time, movie change */
+  party.channel.on('broadcast', { event: 'play' },  ({ payload }) => partyHandleSync('play', payload));
+  party.channel.on('broadcast', { event: 'pause' }, ({ payload }) => partyHandleSync('pause', payload));
+  party.channel.on('broadcast', { event: 'seek' },  ({ payload }) => partyHandleSync('seek', payload));
+  party.channel.on('broadcast', { event: 'time' },  ({ payload }) => partyHandleSync('time', payload));
+  party.channel.on('broadcast', { event: 'movie' }, ({ payload }) => partyHandleSync('movie', payload));
+  /* WebRTC signaling */
+  party.channel.on('broadcast', { event: 'rtc-offer' },  ({ payload }) => partyHandleRTC('offer', payload));
+  party.channel.on('broadcast', { event: 'rtc-answer' }, ({ payload }) => partyHandleRTC('answer', payload));
+  party.channel.on('broadcast', { event: 'rtc-ice' },    ({ payload }) => partyHandleRTC('ice', payload));
+  party.channel.subscribe(async (status) => {
+    if (status === 'SUBSCRIBED') {
+      await party.channel.track({ userId: party.userId, name: party.userName, isHost: party.isHost });
+      if (party.movieDoc) partyPlayMovie(party.movieDoc);
+    }
+  });
+}
+
+/* Leave the room — clean up everything */
+async function partyLeave() {
+  if (!party.code) return;
+  if (party.channel) { party.channel.unsubscribe(); party.channel = null; }
+  party.peers.forEach(pc => { try { pc.close(); } catch {} }); party.peers.clear();
+  party.remoteStreams.clear();
+  if (party.localStream) { party.localStream.getTracks().forEach(t => t.stop()); party.localStream = null; }
+  clearInterval(party.syncTimer); clearInterval(party.dbTimer);
+  if (sb && party.code) {
+    try {
+      await sb.from('watch_participants').delete().eq('room_code', party.code).eq('user_id', party.userId);
+      if (party.isHost) await sb.from('watch_rooms').delete().eq('code', party.code);
+    } catch {}
+  }
+  party.code = null; party.isHost = false; party.videoEl = null; party.movieDoc = null; party.roomState = null;
+  route();
+}
+
+/* Handle incoming sync events */
+function partyHandleSync(type, payload) {
+  if (!payload || payload.userId === party.userId) return;
+  if (type === 'movie') {
+    party.movieDoc = { identifier: payload.identifier, title: payload.title };
+    partyPlayMovie(party.movieDoc);
+    return;
+  }
+  const v = party.videoEl;
+  if (!v) return;
+  if (type === 'play')  { v.currentTime = payload.t; v.play().catch(() => {}); }
+  if (type === 'pause') { v.pause(); }
+  if (type === 'seek')  { v.currentTime = payload.t; }
+  if (type === 'time')  { if (Math.abs(v.currentTime - payload.t) > 2) v.currentTime = payload.t; }
+}
+
+/* Broadcast a sync event (host only) */
+function partyBroadcast(type, t) {
+  if (!party.channel || !party.isHost) return;
+  party.channel.send({ type: 'broadcast', event: type, payload: { t, userId: party.userId } });
+}
+
+/* Attach sync listeners to the video element (host broadcasts, everyone listens) */
+function partyStartSyncEngine() {
+  const v = party.videoEl;
+  if (!v) return;
+  v.addEventListener('play',  () => partyBroadcast('play', v.currentTime));
+  v.addEventListener('pause', () => partyBroadcast('pause', v.currentTime));
+  v.addEventListener('seeked', () => partyBroadcast('seek', v.currentTime));
+  /* Periodic time broadcast for drift correction + late joiner sync */
+  clearInterval(party.syncTimer);
+  party.syncTimer = setInterval(() => { if (!v.paused) partyBroadcast('time', v.currentTime); }, 5000);
+  /* Host: update DB state every 20s so late joiners can sync */
+  clearInterval(party.dbTimer);
+  if (party.isHost) {
+    party.dbTimer = setInterval(async () => {
+      if (!sb || !party.code) return;
+      try { await sb.from('watch_rooms').update({ playback_pos: Math.floor(v.currentTime || 0), is_playing: !v.paused }).eq('code', party.code); } catch {}
+    }, 20000);
+  }
+}
+
+/* Play a movie in the party's inline video player */
+async function partyPlayMovie(doc) {
+  if (!doc || !doc.identifier) return;
+  party.movieDoc = doc;
+  const container = $('#party-player');
+  if (!container) return;
+  container.innerHTML = '<div class="player-load"><div class="spinner"></div></div>';
+  const file = await findArchiveFile(doc.identifier);
+  if (!file) { container.innerHTML = '<div class="empty">Could not load this movie. Try another title.</div>'; return; }
+  const src = `https://archive.org/download/${doc.identifier}/${file.name.split('/').map(encodeURIComponent).join('/')}`;
+  const video = document.createElement('video');
+  video.controls = true; video.playsInline = true; video.preload = 'auto';
+  video.src = src; video.volume = party.movieVol;
+  container.innerHTML = ''; container.appendChild(video);
+  party.videoEl = video;
+  partyStartSyncEngine();
+  /* Late joiner: sync to current position from DB state */
+  if (!party.isHost && party.roomState) {
+    video.addEventListener('loadedmetadata', () => {
+      if (party.roomState.playback_pos > 10) { video.currentTime = party.roomState.playback_pos; toast('Syncing to current position…'); }
+      if (party.roomState.is_playing) video.play().catch(() => {});
+    }, { once: true });
+  } else {
+    video.addEventListener('loadedmetadata', () => video.play().catch(() => {}), { once: true });
+  }
+  /* Host: broadcast movie change so others load it too */
+  if (party.isHost && party.channel) {
+    party.channel.send({ type: 'broadcast', event: 'movie', payload: { identifier: doc.identifier, title: doc.title, userId: party.userId } });
+  }
+}
+
+/* Request camera + mic. Audio on by default, video off (user toggles cam). */
+async function partyStartMedia() {
+  if (party.localStream) return party.localStream;
+  try {
+    party.localStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: { width: { ideal: 320 }, height: { ideal: 240 } }
+    });
+    party.localStream.getAudioTracks().forEach(t => t.enabled = party.micOn);
+    party.localStream.getVideoTracks().forEach(t => t.enabled = party.camOn);
+    return party.localStream;
+  } catch (e) {
+    toast('Mic/cam access denied. You can still watch the movie.');
+    return null;
+  }
+}
+
+/* Create a WebRTC peer connection for a remote participant */
+function partyCreatePeer(peerId) {
+  if (party.peers.has(peerId)) return party.peers.get(peerId);
+  const pc = new RTCPeerConnection({ iceServers: RTC_ICES });
+  party.peers.set(peerId, pc);
+  if (party.localStream) party.localStream.getTracks().forEach(t => pc.addTrack(t, party.localStream));
+  pc.ontrack = (e) => { party.remoteStreams.set(peerId, e.streams[0]); partyAttachStream(peerId, e.streams[0]); };
+  pc.onicecandidate = (e) => {
+    if (e.candidate) party.channel.send({ type: 'broadcast', event: 'rtc-ice', payload: { to: peerId, from: party.userId, candidate: e.candidate } });
+  };
+  return pc;
+}
+
+/* Attach a remote stream to the participant's audio + video elements */
+function partyAttachStream(peerId, stream) {
+  const video = $('#party-vid-' + peerId);
+  if (video) { video.srcObject = stream; }
+  let audio = $('#party-audio-' + peerId);
+  if (!audio) {
+    audio = document.createElement('audio');
+    audio.id = 'party-audio-' + peerId;
+    audio.autoplay = true; audio.volume = party.voiceVol;
+    const c = $('#party-participants'); if (c) c.appendChild(audio);
+  }
+  audio.srcObject = stream;
+}
+
+/* Initiate a WebRTC offer to a new peer (lower userId initiates to avoid duplicate offers) */
+async function partyInitiateOffer(peerId) {
+  if (!party.localStream) await partyStartMedia();
+  if (!party.localStream) return;
+  const pc = partyCreatePeer(peerId);
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  party.channel.send({ type: 'broadcast', event: 'rtc-offer', payload: { to: peerId, from: party.userId, sdp: offer.sdp } });
+}
+
+/* Handle incoming WebRTC signaling (offer, answer, ICE) */
+async function partyHandleRTC(type, payload) {
+  if (!payload || payload.to !== party.userId) return;
+  const fromId = payload.from;
+  if (!fromId || fromId === party.userId) return;
+  if (type === 'offer') {
+    if (!party.localStream) await partyStartMedia();
+    const pc = partyCreatePeer(fromId);
+    await pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    party.channel.send({ type: 'broadcast', event: 'rtc-answer', payload: { to: fromId, from: party.userId, sdp: answer.sdp } });
+  } else if (type === 'answer') {
+    const pc = party.peers.get(fromId);
+    if (pc) try { await pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp }); } catch {}
+  } else if (type === 'ice') {
+    const pc = party.peers.get(fromId);
+    if (pc && pc.remoteDescription) try { await pc.addIceCandidate(payload.candidate); } catch {}
+  }
+}
+
+/* Update the participant grid from presence state + manage WebRTC peers */
+function partyUpdateParticipants(presenceState) {
+  const list = Object.values(presenceState).flat();
+  const presentIds = new Set(list.map(p => p.userId));
+  /* Remove peers that left */
+  party.peers.forEach((pc, id) => {
+    if (!presentIds.has(id)) { try { pc.close(); } catch {}; party.peers.delete(id); party.remoteStreams.delete(id);
+      const a = $('#party-audio-' + id); if (a) a.remove();
+    }
+  });
+  const container = $('#party-participants');
+  if (!container) return;
+  container.innerHTML = list.map(p => {
+    const isLocal = p.userId === party.userId;
+    return `<div class="participant-tile" data-uid="${esc(p.userId)}"><video id="party-vid-${esc(p.userId)}" autoplay playsinline ${isLocal ? 'muted' : ''}></video><div class="participant-name">${esc(p.name)}${p.isHost ? ' 👑' : ''}${isLocal ? ' (You)' : ''}</div></div>`;
+  }).join('');
+  /* Re-attach local stream to local tile */
+  if (party.localStream) {
+    const lv = $('#party-vid-' + party.userId);
+    if (lv) lv.srcObject = party.localStream;
+  }
+  /* Re-attach remote streams */
+  party.remoteStreams.forEach((stream, pid) => partyAttachStream(pid, stream));
+  /* Initiate WebRTC for new peers (lower userId initiates) */
+  if (!party.localStream) return;
+  list.forEach(p => {
+    if (p.userId === party.userId || party.peers.has(p.userId)) return;
+    if (party.userId < p.userId) partyInitiateOffer(p.userId);
+  });
+}
+
+/* Toggle mic on/off */
+function partyToggleMic() {
+  party.micOn = !party.micOn;
+  if (party.localStream) party.localStream.getAudioTracks().forEach(t => t.enabled = party.micOn);
+  const btn = $('#party-mic');
+  if (btn) { btn.classList.toggle('off', !party.micOn); btn.textContent = party.micOn ? '🎤 Mic On' : '🔇 Mic Off'; }
+}
+
+/* Toggle camera on/off */
+function partyToggleCam() {
+  party.camOn = !party.camOn;
+  if (party.localStream) party.localStream.getVideoTracks().forEach(t => t.enabled = party.camOn);
+  const btn = $('#party-cam');
+  if (btn) { btn.classList.toggle('off', !party.camOn); btn.textContent = party.camOn ? '📹 Cam On' : '📷 Cam Off'; }
+}
+
+/* Volume controls — movie and voice are independent */
+function partySetMovieVol(v) { party.movieVol = v; if (party.videoEl) party.videoEl.volume = v; }
+function partySetVoiceVol(v) {
+  party.voiceVol = v;
+  party.remoteStreams.forEach((_, pid) => { const a = $('#party-audio-' + pid); if (a) a.volume = v; });
+}
+
+/* Movie picker modal — shows Archive movies (the only sync-compatible source) */
+function partyShowMoviePicker() {
+  const modal = openModal(`<div class="m-body">
+    <h3>Pick a movie to watch together</h3>
+    <p class="small">Only free Archive movies ("Plays here") can be synced. Embed server movies (VidSrc, 2Embed, etc.) can't be controlled from outside their iframe — they won't sync.</p>
+    <div class="chips" id="party-cats">${FREE_COLLECTIONS.map(([c, n]) => `<button class="chip" data-c="${esc(c)}">${esc(n)}</button>`).join('')}</div>
+    <div id="party-movielist"></div>
+  </div>`);
+  let curCat = FREE_COLLECTIONS[0][0];
+  const loadCat = async cat => {
+    const list = $('#party-movielist', modal);
+    if (!list) return;
+    list.innerHTML = '<div class="skel"></div>'.repeat(6);
+    try {
+      const r = await archive({ collection: cat, rows: 24 });
+      list.innerHTML = '';
+      const grid = document.createElement('div'); grid.className = 'more';
+      r.items.forEach(d => {
+        const c = makeFreeCard(d);
+        if (c) { c.onclick = () => { closeModal(); partyCreate(d); }; grid.appendChild(c); }
+      });
+      list.appendChild(grid);
+    } catch { list.innerHTML = '<p class="empty">Could not load.</p>'; }
+  };
+  $('#party-cats', modal).onclick = e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    curCat = c.dataset.c;
+    modal.querySelectorAll('#party-cats .chip').forEach(x => x.classList.toggle('on', x === c));
+    loadCat(curCat);
+  };
+  modal.querySelector('#party-cats .chip').classList.add('on');
+  loadCat(curCat);
+}
+
+/* The watch party page view */
+function viewParty(main) {
+  const page = document.createElement('div'); page.className = 'page pad party-page';
+  /* No Supabase configured — show setup instructions */
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    page.innerHTML = `<div class="notice"><h3>Watch Party needs Supabase</h3>
+      <p>To enable synchronized watch parties with voice/video, set up a free Supabase project:</p>
+      <ol class="steps">
+        <li>Create a free account at <a href="https://supabase.com" target="_blank" rel="noopener">supabase.com</a></li>
+        <li>Create a new project (free tier is fine)</li>
+        <li>Open SQL Editor and run the setup script (see <a href="supabase_setup.sql" download>supabase_setup.sql</a>)</li>
+        <li>Go to Settings → API, copy your <b>Project URL</b> and <b>anon public</b> key</li>
+        <li>Paste them into <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> near the bottom of this file</li>
+      </ol></div>`;
+    main.appendChild(page);
+    return;
+  }
+  /* Not in a room — show create/join */
+  if (!party.code) {
+    page.innerHTML = `<div class="party-create">
+      <h1>Watch Party</h1>
+      <p>Watch movies together with friends — synchronized playback, voice, and video.</p>
+      <div class="party-actions">
+        <button class="btn green" id="pcreate">Create a Room</button>
+        <div class="party-join">
+          <input id="pcode" class="select" placeholder="ABC123" maxlength="6" aria-label="Room code">
+          <button class="btn white" id="pjoin">Join</button>
+        </div>
+      </div>
+      <div class="party-info">
+        <h3>How it works</h3>
+        <ul>
+          <li><b>Synchronized playback</b> works with free Archive movies ("Plays here" titles) — play, pause, and seek sync for everyone.</li>
+          <li><b>Embed server movies</b> (VidSrc, 2Embed, etc.) <b>cannot be synced</b> — the player is locked inside a cross-origin iframe with no playback API. For watch parties, pick a free Archive movie.</li>
+          <li><b>Voice + video</b> via WebRTC — up to 8 participants. <b>Use headphones</b> to avoid echo.</li>
+          <li><b>Independent audio</b> — movie sound and voice play simultaneously with separate volume controls. The movie never pauses when someone speaks.</li>
+          <li><b>Late joiners</b> automatically sync to the current playback position.</li>
+        </ul>
+      </div>
+    </div>`;
+    main.appendChild(page);
+    $('#pcreate').onclick = partyShowMoviePicker;
+    $('#pjoin').onclick = () => partyJoin($('#pcode').value);
+    $('#pcode').onkeydown = e => { if (e.key === 'Enter') partyJoin($('#pcode').value); };
+    return;
+  }
+  /* In a room — show the party layout */
+  page.innerHTML = `<div class="party-room">
+    <div class="party-header">
+      <h1>Watch Party</h1>
+      <div class="party-code">Room: <b>${esc(party.code)}</b> — share this code with friends</div>
+    </div>
+    <div class="party-layout">
+      <div class="party-player" id="party-player">${party.movieDoc ? '<div class="player-load"><div class="spinner"></div></div>' : '<div class="empty">' + (party.isHost ? 'Click "Pick a movie" to start.' : 'Waiting for host to pick a movie…') + '</div>'}</div>
+      <div class="party-sidebar">
+        <div class="party-section">
+          <h3>Participants</h3>
+          <div class="participant-grid" id="party-participants"></div>
+        </div>
+        <div class="party-section">
+          <h3>Controls</h3>
+          <div class="party-btns">
+            <button class="btn grey${party.micOn ? '' : ' off'}" id="party-mic">${party.micOn ? '🎤 Mic On' : '🔇 Mic Off'}</button>
+            <button class="btn grey${party.camOn ? '' : ' off'}" id="party-cam">${party.camOn ? '📹 Cam On' : '📷 Cam Off'}</button>
+          </div>
+          <div class="party-volumes">
+            <label>Movie volume: <input type="range" min="0" max="1" step="0.05" value="${party.movieVol}" id="party-mvol"></label>
+            <label>Voice volume: <input type="range" min="0" max="1" step="0.05" value="${party.voiceVol}" id="party-vvol"></label>
+          </div>
+          ${party.isHost ? '<button class="btn green" id="party-pick">Pick a movie</button>' : ''}
+          <button class="btn red" id="party-leave">Leave Room</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+  main.appendChild(page);
+  /* Wire up controls */
+  $('#party-leave').onclick = partyLeave;
+  $('#party-mic').onclick = () => { if (!party.localStream) partyStartMedia().then(partyToggleMic); else partyToggleMic(); };
+  $('#party-cam').onclick = () => { if (!party.localStream) partyStartMedia().then(partyToggleCam); else partyToggleCam(); };
+  $('#party-mvol').oninput = e => partySetMovieVol(+e.target.value);
+  $('#party-vvol').oninput = e => partySetVoiceVol(+e.target.value);
+  if (party.isHost && $('#party-pick')) $('#party-pick').onclick = partyShowMoviePicker;
+  /* Start media (requests mic + cam permission) */
+  if (!party.localStream) {
+    partyStartMedia().then(() => {
+      if (party.channel) party.channel.track({ userId: party.userId, name: party.userName, isHost: party.isHost });
+    });
+  }
+  /* If there's a movie, play it */
+  if (party.movieDoc) partyPlayMovie(party.movieDoc);
+  /* Re-render participants from current presence */
+  if (party.channel) {
+    const state = party.channel.presenceState();
+    if (Object.keys(state).length) partyUpdateParticipants(state);
+  }
+}
+
 /* ---------- routing ---------- */
-const VIEWS = { home: viewHome, tv: m => viewBrowse(m, 'tv'), movies: m => viewBrowse(m, 'movie'), new: viewNew, free: viewFree, list: viewList, search: viewSearch };
+const VIEWS = { home: viewHome, tv: m => viewBrowse(m, 'tv'), movies: m => viewBrowse(m, 'movie'), new: viewNew, free: viewFree, list: viewList, search: viewSearch, party: viewParty };
 function route() {
   if (!$('#main')) return;
   const name = location.hash.slice(1) || 'home';
