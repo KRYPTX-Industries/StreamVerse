@@ -220,20 +220,14 @@ main{min-height:60vh}
 .party-info{text-align:left;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:18px 22px;margin-top:28px}
 .party-info ul{margin:8px 0;padding-left:20px}
 .party-info li{margin:6px 0;color:#d4d4d8}
-.party-room{display:flex;flex-direction:column;gap:16px}
+.party-room{display:flex;flex-direction:column;gap:12px;min-height:calc(100vh - 140px)}
 .party-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
 .party-code{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:8px 14px;font-size:.9rem}
 .party-code b{color:var(--good);font-family:var(--display);font-size:1.1rem;letter-spacing:.05em}
-.party-layout{display:grid;grid-template-columns:1fr 340px;gap:16px}
-@media (max-width:860px){.party-layout{grid-template-columns:1fr}}
-.party-player{background:#000;border-radius:8px;overflow:hidden;min-height:300px;aspect-ratio:16/9;position:relative;display:flex;flex-direction:column}
+.party-player{background:#000;border-radius:8px;overflow:hidden;min-height:280px;aspect-ratio:16/9;position:relative;display:flex;flex-direction:column;flex:1}
 .party-player video{width:100%;height:100%;object-fit:contain;flex:1}
 .party-player .player-load{position:absolute;inset:0}
-.party-sidebar{display:flex;flex-direction:column;gap:16px}
-.party-section{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:14px}
-.party-section h3{margin:0 0 10px;font-size:1rem}
-.participant-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-.participant-tile{position:relative;aspect-ratio:4/3;background:var(--bg3);border-radius:6px;overflow:hidden}
+.participant-tile{position:relative;aspect-ratio:4/3;background:#111;border-radius:6px;overflow:hidden}
 .participant-tile video{width:100%;height:100%;object-fit:cover}
 .participant-name{position:absolute;bottom:4px;left:4px;background:#000a;color:#fff;padding:2px 6px;border-radius:3px;font-size:.72rem}
 .conn-status{margin-left:4px;font-weight:700}
@@ -252,6 +246,29 @@ main{min-height:60vh}
 .party-enable-media{background:linear-gradient(135deg,#e50914,#b1060f);color:#fff;border:0;border-radius:6px;padding:10px 14px;font-size:.9rem;font-weight:600;cursor:pointer;margin-bottom:10px;width:100%}
 .party-enable-media:hover{filter:brightness(1.1)}
 .party-media-status{font-size:.75rem;color:var(--muted);text-align:center;margin-bottom:8px}
+/* Zoom-like call layout */
+.party-content{flex:1;display:flex;flex-direction:column;gap:12px;min-height:0}
+.party-call-view{flex:1;display:flex;flex-direction:column;min-height:0}
+.party-call-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:10px;align-content:start;overflow-y:auto;padding:4px;flex:1}
+.party-call-grid .participant-tile{aspect-ratio:4/3;min-height:160px;background:#111;border:1px solid var(--line)}
+.party-call-grid .participant-tile video{object-fit:cover}
+/* Movie view: filmstrip on top, movie below */
+.party-movie-view{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
+.party-filmstrip{display:flex;gap:6px;overflow-x:auto;padding:6px;background:var(--bg2);border-radius:6px;border:1px solid var(--line)}
+.party-filmstrip::-webkit-scrollbar{height:6px}
+.party-filmstrip::-webkit-scrollbar-thumb{background:#444;border-radius:3px}
+.party-filmstrip .participant-tile{min-width:120px;width:120px;aspect-ratio:4/3;flex-shrink:0}
+.party-movie-area{flex:1;min-height:280px;position:relative;display:flex;flex-direction:column}
+/* Bottom control bar — Zoom-style */
+.party-controls-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--bg2);border:1px solid var(--line);border-radius:8px;flex-wrap:wrap;justify-content:center;position:sticky;bottom:0;z-index:10}
+.party-controls-bar .btn{font-size:.82rem;padding:8px 12px;white-space:nowrap}
+.party-controls-bar .party-volumes{display:flex;gap:12px;align-items:center;margin:0;padding-left:8px;border-left:1px solid var(--line)}
+.party-controls-bar .party-volumes label{display:flex;align-items:center;gap:4px;font-size:.72rem;color:var(--muted);white-space:nowrap}
+.party-controls-bar .party-volumes input{width:70px;accent-color:var(--red);cursor:pointer}
+.party-view-toggle{background:var(--bg3);border:1px solid var(--line);color:var(--text);border-radius:4px;padding:6px 12px;font-size:.82rem;cursor:pointer}
+.party-view-toggle:hover{background:var(--bg)}
+.party-enable-cta{background:linear-gradient(135deg,#e50914,#b1060f);color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:.9rem;font-weight:600;cursor:pointer}
+.party-enable-cta:hover{filter:brightness(1.1)}
 
 /* Gate screens */
 .gate{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding-block:60px;text-align:center;background:radial-gradient(ellipse at top,#3a0508 0%,var(--bg) 60%)}
@@ -1277,6 +1294,7 @@ let party = {
   screenStream: null, screenSharing: false, screenSharer: null, screenAudioSenders: [],
   localPlayMovie: null, localPlayServer: null, audioUnlocked: false, audioCtx: null,
   movieVol: 1, voiceVol: 1, micOn: true, camOn: false,
+  viewMode: 'call', /* 'call' = Zoom-like big video grid, 'movie' = movie + filmstrip */
   syncTimer: null, dbTimer: null
 };
 store.set('sv_partyuid', party.userId);
@@ -1462,8 +1480,10 @@ function partyStartSyncEngine() {
 async function partyPlayMovie(doc) {
   if (!doc || !doc.identifier) return;
   party.movieDoc = doc;
+  /* Auto-switch to movie view so #party-player exists */
+  if (party.viewMode !== 'movie') { party.viewMode = 'movie'; route(); }
   const container = $('#party-player');
-  if (!container) return;
+  if (!container) return; /* still no container — route() may not have finished */
   container.innerHTML = '<div class="player-load"><div class="spinner"></div></div>';
   const file = await findArchiveFile(doc.identifier);
   if (!file) { container.innerHTML = '<div class="empty">Could not load this movie. Try another title.</div>'; return; }
@@ -1507,73 +1527,128 @@ async function partyStartMedia() {
     console.error('navigator.mediaDevices unavailable. Origin:', location.origin, 'isSecureContext:', window.isSecureContext);
     return null;
   }
+  /* Enumerate devices for diagnostics — log what's available */
   try {
-    /* Request audio + video together. Some browsers won't prompt if only audio is requested
-       after a previous denial, so we request both. Video track is disabled by default (camOn=false). */
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter(d => d.kind === 'audioinput');
+    const cams = devices.filter(d => d.kind === 'videoinput');
+    console.log('Devices found — mics:', mics.length, 'cams:', cams.length);
+    mics.forEach(m => console.log('  mic:', m.label || '(label hidden until permission granted)'));
+  } catch (e) { console.warn('enumerateDevices failed:', e.message); }
+
+  /* STEP 1: Try audio + video together (best experience — full Zoom-like call) */
+  try {
+    console.log('Requesting audio + video…');
     party.localStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' }
+      video: { width: { ideal: 320 }, height: { ideal: 240 } }
     });
-    const audioTracks = party.localStream.getAudioTracks();
-    const videoTracks = party.localStream.getVideoTracks();
-    console.log('Local media acquired — audio tracks:', audioTracks.length, 'video tracks:', videoTracks.length);
-    audioTracks.forEach(t => { t.enabled = party.micOn; console.log('  audio track:', t.label, 'enabled:', t.enabled); });
-    videoTracks.forEach(t => { t.enabled = party.camOn; console.log('  video track:', t.label, 'enabled:', t.enabled); });
-    /* Show local preview immediately */
-    const lv = $('#party-vid-' + party.userId);
-    if (lv) { lv.srcObject = party.localStream; lv.play().catch(() => {}); }
-    /* Add tracks to EXISTING peers (created before media was available) with renegotiation */
-    if (party.channel && party.peers.size > 0) {
-      console.log('Adding tracks to', party.peers.size, 'existing peer(s) with renegotiation…');
-      party.peers.forEach(async (pc, peerId) => {
-        const senders = pc.getSenders();
-        audioTracks.forEach(at => {
-          const existing = senders.find(s => s.track && s.track.kind === 'audio');
-          if (existing) { existing.replaceTrack(at).catch(() => {}); }
-          else { pc.addTrack(at, party.localStream); }
-        });
-        videoTracks.forEach(vt => {
-          const existing = senders.find(s => s.track && s.track.kind === 'video');
-          if (existing) { existing.replaceTrack(vt).catch(() => {}); }
-          else { pc.addTrack(vt, party.localStream); }
-        });
-        try {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          party.channel.send({ type: 'broadcast', event: 'rtc-offer', payload: { to: peerId, from: party.userId, sdp: offer.sdp } });
-          console.log('  renegotiation offer sent to', peerId.slice(0, 6));
-        } catch (e) { console.error('  renegotiation error for', peerId.slice(0, 6), e); }
-      });
-    }
-    /* Unlock audio context now that we have a user gesture (the click that called this) */
-    partyUnlockAudio();
-    /* After getting media, re-trigger presence so new peers connect */
-    if (party.channel) {
-      const state = party.channel.presenceState();
-      if (Object.keys(state).length) partyUpdateParticipants(state);
-    }
-    return party.localStream;
+    console.log('Audio + video acquired successfully');
+    return finishMediaSetup();
   } catch (e) {
-    console.error('getUserMedia error:', e.name, e.message, '| origin:', location.origin, '| isSecureContext:', window.isSecureContext);
-    if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
-      toast('Mic permission denied. Click the 🔒 icon in the address bar → Site settings → allow Camera & Microphone → refresh.');
-    } else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') {
-      /* NotFoundError can also appear on insecure origins or when the device is locked by another app */
+    console.warn('Audio+video request failed:', e.name, e.message, '— falling back to audio-only');
+  }
+
+  /* STEP 2: Fall back to AUDIO ONLY — this works even if the camera is denied,
+     broken, in use, or non-existent. Voice chat still works. Camera can be enabled later
+     if the user fixes the camera issue. */
+  try {
+    console.log('Requesting audio only (camera fallback)…');
+    party.localStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+    party.camOn = false;
+    console.log('Audio-only acquired — voice works, camera unavailable');
+    toast('Mic enabled (camera unavailable). You can be HEARD — toggle camera later if it becomes available.');
+    return finishMediaSetup();
+  } catch (e2) {
+    console.error('Audio-only also failed:', e2.name, e2.message, '| origin:', location.origin, '| isSecureContext:', window.isSecureContext);
+    /* Show the most helpful error message based on the failure type */
+    const err = e2;
+    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+      toast('Mic permission denied. Click the 🔒 icon in the address bar → Site settings → allow Microphone → refresh.');
+    } else if (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') {
       if (window.isSecureContext === false) {
         toast('No mic found — the page is not on HTTPS. Upload to GitHub Pages and open it from there.');
       } else {
         toast('No microphone found. Check your devices — or close other apps using the mic (Zoom, Discord, etc.) and try again.');
       }
-    } else if (e.name === 'NotReadableError') {
-      toast('Camera/mic is in use by another app (Zoom, Discord, OBS, etc.). Close it and try again.');
-    } else if (e.name === 'SecurityError') {
+    } else if (err.name === 'NotReadableError') {
+      toast('Mic is in use by another app (Zoom, Discord, OBS, etc.). Close it and try again.');
+    } else if (err.name === 'SecurityError') {
       toast('Blocked by browser security. The page must be on HTTPS (GitHub Pages) — not opened as a local file.');
     } else {
-      toast('Mic/cam error: ' + e.name + ' — ' + e.message);
+      toast('Mic error: ' + err.name + ' — ' + err.message);
     }
     return null;
   }
 }
+
+/* Shared setup after getUserMedia succeeds — logging, track config, local preview, renegotiation */
+function finishMediaSetup() {
+  const audioTracks = party.localStream.getAudioTracks();
+  const videoTracks = party.localStream.getVideoTracks();
+  console.log('Local media ready — audio tracks:', audioTracks.length, 'video tracks:', videoTracks.length);
+  audioTracks.forEach(t => { t.enabled = party.micOn; console.log('  audio track:', t.label, 'enabled:', t.enabled); });
+  videoTracks.forEach(t => { t.enabled = party.camOn; console.log('  video track:', t.label, 'enabled:', t.enabled); });
+  /* Show local preview immediately */
+  const lv = $('#party-vid-' + party.userId);
+  if (lv) { lv.srcObject = party.localStream; lv.play().catch(() => {}); }
+  /* Add tracks to EXISTING peers (created before media was available) with renegotiation */
+  if (party.channel && party.peers.size > 0) {
+    console.log('Adding tracks to', party.peers.size, 'existing peer(s) with renegotiation…');
+    party.peers.forEach(async (pc, peerId) => {
+      const senders = pc.getSenders();
+      audioTracks.forEach(at => {
+        const existing = senders.find(s => s.track && s.track.kind === 'audio');
+        if (existing) { existing.replaceTrack(at).catch(() => {}); }
+        else { pc.addTrack(at, party.localStream); }
+      });
+      videoTracks.forEach(vt => {
+        const existing = senders.find(s => s.track && s.track.kind === 'video');
+        if (existing) { existing.replaceTrack(vt).catch(() => {}); }
+        else { pc.addTrack(vt, party.localStream); }
+      });
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        party.channel.send({ type: 'broadcast', event: 'rtc-offer', payload: { to: peerId, from: party.userId, sdp: offer.sdp } });
+        console.log('  renegotiation offer sent to', peerId.slice(0, 6));
+      } catch (e) { console.error('  renegotiation error for', peerId.slice(0, 6), e); }
+    });
+  }
+  /* Unlock audio context now that we have a user gesture */
+  partyUnlockAudio();
+  /* After getting media, re-trigger presence so new peers connect */
+  if (party.channel) {
+    const state = party.channel.presenceState();
+    if (Object.keys(state).length) partyUpdateParticipants(state);
+  }
+  return party.localStream;
+}
+
+/* Diagnostic — run partyTestMic() in the browser console (F12) to check your mic setup */
+async function partyTestMic() {
+  console.log('=== Mic Diagnostic ===');
+  console.log('1. Origin:', location.origin);
+  console.log('2. isSecureContext:', window.isSecureContext);
+  console.log('3. navigator.mediaDevices:', typeof navigator.mediaDevices);
+  console.log('4. getUserMedia:', navigator.mediaDevices ? typeof navigator.mediaDevices.getUserMedia : 'N/A');
+  if (navigator.mediaDevices) {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const mics = devices.filter(d => d.kind === 'audioinput');
+      const cams = devices.filter(d => d.kind === 'videoinput');
+      console.log('5. Microphones found:', mics.length);
+      mics.forEach((m, i) => console.log('   mic[' + i + ']:', m.label || '(label hidden — permission not granted yet)'));
+      console.log('6. Cameras found:', cams.length);
+      cams.forEach((c, i) => console.log('   cam[' + i + ']:', c.label || '(label hidden)'));
+    } catch (e) { console.error('5. enumerateDevices failed:', e.message); }
+  }
+  console.log('7. Current localStream:', party.localStream ? 'already set (' + party.localStream.getAudioTracks().length + ' audio, ' + party.localStream.getVideoTracks().length + ' video tracks)' : 'not set');
+  console.log('=== If mic count is 0, check: (a) you are on HTTPS, (b) mic is connected, (c) no other app is using it ===');
+}
+window.partyTestMic = partyTestMic;
 
 /* Create a WebRTC peer connection for a remote participant */
 function partyCreatePeer(peerId) {
@@ -1685,6 +1760,10 @@ async function partyHandleRTC(type, payload) {
 async function partyStartScreenShare() {
   if (party.screenStream) return;
   /* Feature check — getDisplayMedia is not available on Safari, mobile browsers, or non-HTTPS */
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    toast('Screen share needs HTTPS. Upload to GitHub Pages and open from there.');
+    return;
+  }
   if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
     toast('Screen share is not supported on this browser. Use Chrome or Edge on a desktop computer.');
     return;
@@ -1722,6 +1801,9 @@ async function partyStartScreenShare() {
       }
     });
     party.screenSharing = true;
+    party.screenSharer = party.userId;
+    /* Auto-switch to movie view */
+    if (party.viewMode !== 'movie') { party.viewMode = 'movie'; route(); }
     party.channel.send({ type: 'broadcast', event: 'screen-start', payload: { userId: party.userId, hasAudio: !!screenAudio } });
     /* Handle stop from browser UI */
     screenVideo.onended = () => partyStopScreenShare();
@@ -1772,27 +1854,31 @@ function partyStopScreenShare() {
 /* Participant side: show/hide the host's screen share in the main player area */
 function partyHandleScreen(action, payload) {
   if (!payload || payload.userId === party.userId) return;
-  const container = $('#party-player');
-  if (!container) return;
   if (action === 'start') {
     party.screenSharer = payload.userId;
+    /* Auto-switch to movie view so #party-player exists */
+    if (party.viewMode !== 'movie') { party.viewMode = 'movie'; route(); }
+    const container = $('#party-player');
+    if (!container) return;
     /* The host's remote stream now contains the screen video (via replaceTrack) */
     const stream = party.remoteStreams.get(payload.userId);
     if (stream) {
       container.innerHTML = '';
       const video = document.createElement('video');
-      video.autoplay = true; video.playsInline = true; video.controls = false;
+      video.autoplay = true; video.playsInline = true; video.controls = false; video.muted = false;
       video.srcObject = stream;
       video.style.width = '100%'; video.style.height = '100%'; video.style.objectFit = 'contain';
       container.appendChild(video);
+      video.play().catch(e => console.warn('Screen share video play failed:', e.message));
       if (!payload.hasAudio) toast('Host is sharing their screen. Movie audio may not be included — ask them to share tab audio.');
       else toast('Host is sharing a movie — enjoy!');
     } else {
-      container.innerHTML = '<div class="empty">Host is sharing their screen. Waiting for video…</div>';
+      if (container) container.innerHTML = '<div class="empty">Host is sharing their screen. Waiting for video…</div>';
     }
   } else if (action === 'stop') {
     party.screenSharer = null;
-    container.innerHTML = '<div class="empty">' + (party.isHost ? 'Screen share stopped.' : 'Host stopped sharing.') + '</div>';
+    const container = $('#party-player');
+    if (container) container.innerHTML = '<div class="empty">' + (party.isHost ? 'Screen share stopped.' : 'Host stopped sharing.') + '</div>';
   }
 }
 
@@ -1823,7 +1909,9 @@ function partyLocalPlay(tmdbId, type, title, season = 1, episode = 1, serverId =
   party.localPlayMovie = { tmdbId, type, title, season, episode };
   party.localPlayServer = server.id;
   party.channel.send({ type: 'broadcast', event: 'local-play', payload: { tmdbId, type, title, season, episode, serverId: server.id, userId: party.userId } });
-  partyShowLocalPlayer(tmdbId, type, title, season, episode, server.id);
+  /* Auto-switch to movie view so #party-player exists */
+  if (party.viewMode !== 'movie') { party.viewMode = 'movie'; route(); }
+  else partyShowLocalPlayer(tmdbId, type, title, season, episode, server.id);
 }
 
 function partyShowLocalPlayer(tmdbId, type, title, season, episode, serverId = null) {
@@ -1879,7 +1967,9 @@ function partyHandleLocalPlay(payload) {
   if (!payload || payload.userId === party.userId) return;
   party.localPlayMovie = { tmdbId: payload.tmdbId, type: payload.type, title: payload.title, season: payload.season, episode: payload.episode };
   party.localPlayServer = payload.serverId || null;
-  partyShowLocalPlayer(payload.tmdbId, payload.type, payload.title, payload.season, payload.episode, payload.serverId);
+  /* Auto-switch to movie view on the receiver side too */
+  if (party.viewMode !== 'movie') { party.viewMode = 'movie'; route(); }
+  else partyShowLocalPlayer(payload.tmdbId, payload.type, payload.title, payload.season, payload.episode, payload.serverId);
   toast('Host started: ' + payload.title + ' — press play when ready!');
 }
 
@@ -2109,81 +2199,109 @@ function viewParty(main) {
     $('#pcode').onkeydown = e => { if (e.key === 'Enter') partyJoin($('#pcode').value); };
     return;
   }
-  /* In a room — show the party layout */
+  /* In a room — show the Zoom-like party layout */
+  const hasMovie = party.movieDoc || party.localPlayMovie || party.screenSharer;
+  const viewMode = hasMovie ? (party.viewMode || 'movie') : 'call';
+  party.viewMode = viewMode;
   const mediaStatus = party.localStream
-    ? '<div class="party-media-status">Voice & camera enabled — you can speak and be seen.</div>'
-    : '<div class="party-media-status" style="color:#f5a623">Voice not enabled yet — click the button below to allow mic + camera.</div>';
+    ? '<span class="party-media-status" style="color:#46d369">Voice enabled</span>'
+    : '<span class="party-media-status" style="color:#f5a623">Voice not enabled</span>';
+  /* Build the main content area based on view mode */
+  let contentHTML;
+  if (viewMode === 'movie') {
+    /* Movie view: filmstrip on top, movie below */
+    contentHTML = '<div class="party-movie-view">' +
+      '<div class="party-filmstrip" id="party-participants"></div>' +
+      '<div class="party-movie-area"><div class="party-player" id="party-player">' +
+      (party.movieDoc || party.localPlayMovie ? '<div class="player-load"><div class="spinner"></div></div>' : '<div class="empty">' + (party.isHost ? 'Pick a movie mode below' : 'Waiting for host…') + '</div>') +
+      '</div></div></div>';
+  } else {
+    /* Call view: big video grid fills the area (Zoom-like) */
+    const emptyMsg = party.isHost
+      ? '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:40px 20px">You\'re the only one here. Share the room code with friends to start a video call.<br><br>Or start a movie: 🎬 Synced, 🖥 Share Screen, or 🔗 Local Play (bottom bar).</div>'
+      : '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:40px 20px">Waiting for others to join… Enable your voice & camera below.</div>';
+    contentHTML = '<div class="party-call-view">' +
+      '<div class="party-call-grid" id="party-participants">' + emptyMsg + '</div>' +
+      '</div>';
+  }
+  /* Build the bottom control bar — Zoom-style */
+  const enableBtn = party.localStream
+    ? ''
+    : '<button class="party-enable-cta" id="party-enable">Enable Voice & Camera</button>';
+  const hostBtns = party.isHost
+    ? '<button class="btn green" id="party-pick">🎬 Synced</button><button class="btn white" id="party-screen">🖥 Share Screen</button><button class="btn grey" id="party-local">🔗 Local Play</button>'
+    : '';
+  const viewToggle = hasMovie
+    ? '<button class="party-view-toggle" id="party-view-toggle">' + (viewMode === 'movie' ? '📹 Call View' : '🎬 Movie View') + '</button>'
+    : '';
   page.innerHTML = `<div class="party-room">
     <div class="party-header">
-      <h1>Watch Party</h1>
-      <div class="party-code">Room: <b>${esc(party.code)}</b> — share this code with friends</div>
+      <div class="party-code">Room: <b>${esc(party.code)}</b></div>
+      <div style="display:flex;gap:8px;align-items:center">${mediaStatus} ${viewToggle}</div>
     </div>
-    <div class="party-layout">
-      <div class="party-player" id="party-player">${party.movieDoc ? '<div class="player-load"><div class="spinner"></div></div>' : party.localPlayMovie ? '<div class="player-load"><div class="spinner"></div></div>' : '<div class="empty">' + (party.isHost ? 'Pick a mode below: 🎬 Synced (Archive), 🖥 Share Screen (desktop), or 🔗 Local Play (any movie, all devices).' : 'Waiting for host to start…') + '</div>'}</div>
-      <div class="party-sidebar">
-        <div class="party-section">
-          <h3>Participants</h3>
-          <div class="participant-grid" id="party-participants"></div>
-        </div>
-        <div class="party-section">
-          <h3>Voice & Camera</h3>
-          ${mediaStatus}
-          <button class="party-enable-media" id="party-enable">${party.localStream ? 'Mic & Camera already enabled' : 'Enable Voice & Camera'}</button>
-          <div class="party-btns">
-            <button class="btn grey${party.micOn ? '' : ' off'}" id="party-mic">${party.micOn ? '🎤 Mic On' : '🔇 Mic Off'}</button>
-            <button class="btn grey${party.camOn ? '' : ' off'}" id="party-cam">${party.camOn ? '📹 Cam On' : '📷 Cam Off'}</button>
-          </div>
-          <div class="party-volumes">
-            <label>Movie volume: <input type="range" min="0" max="1" step="0.05" value="${party.movieVol}" id="party-mvol"></label>
-            <label>Voice volume: <input type="range" min="0" max="1" step="0.05" value="${party.voiceVol}" id="party-vvol"></label>
-          </div>
-          <p class="small" style="color:var(--muted);margin:6px 0 0">Movie audio and voice play at the same time — neither pauses the other. Use headphones to avoid echo.</p>
-          ${party.isHost ? '<button class="btn green" id="party-pick">🎬 Synced Movie</button><button class="btn white" id="party-screen">🖥 Share Screen</button><button class="btn grey" id="party-local">🔗 Local Play</button>' : ''}
-          <button class="btn red" id="party-leave">Leave Room</button>
-        </div>
+    <div class="party-content">${contentHTML}</div>
+    <div class="party-controls-bar">
+      ${enableBtn}
+      <button class="btn grey${party.micOn ? '' : ' off'}" id="party-mic">${party.micOn ? '🎤 Mic On' : '🔇 Mic Off'}</button>
+      <button class="btn grey${party.camOn ? '' : ' off'}" id="party-cam">${party.camOn ? '📹 Cam On' : '📷 Cam Off'}</button>
+      <div class="party-volumes">
+        <label>🎬<input type="range" min="0" max="1" step="0.05" value="${party.movieVol}" id="party-mvol"></label>
+        <label>🗣<input type="range" min="0" max="1" step="0.05" value="${party.voiceVol}" id="party-vvol"></label>
       </div>
+      ${hostBtns}
+      <button class="btn red" id="party-leave">Leave</button>
     </div>
   </div>`;
   main.appendChild(page);
   /* Wire up controls */
   $('#party-leave').onclick = partyLeave;
   /* Enable Voice & Camera — the primary CTA. Calls getUserMedia within the user gesture. */
-  $('#party-enable').onclick = async () => {
-    partyUnlockAudio();
-    if (!party.localStream) {
+  if ($('#party-enable')) {
+    $('#party-enable').onclick = async () => {
+      partyUnlockAudio();
       toast('Requesting mic + camera permission…');
       await partyStartMedia();
       if (party.localStream) {
-        toast('Voice & camera enabled! Others can hear and see you now.');
-        const btn = $('#party-enable'); if (btn) { btn.textContent = 'Mic & Camera already enabled'; btn.style.opacity = '0.6'; }
-        const status = page.querySelector('.party-media-status');
-        if (status) { status.style.color = '#46d369'; status.textContent = 'Voice & camera enabled — you can speak and be seen.'; }
+        toast('Voice enabled! Others can hear you now.');
+        route(); /* re-render to update UI */
       }
-    } else {
-      toast('Mic & camera already enabled.');
-    }
-  };
-  /* Mic toggle — enables/disables mic without re-requesting permission */
+    };
+  }
+  /* Mic toggle */
   $('#party-mic').onclick = async () => {
     if (!party.localStream) {
       await partyStartMedia();
       if (!party.localStream) return;
     }
     partyToggleMic();
+    /* Update button text */
+    const btn = $('#party-mic');
+    if (btn) { btn.classList.toggle('off', !party.micOn); btn.textContent = party.micOn ? '🎤 Mic On' : '🔇 Mic Off'; }
   };
-  /* Cam toggle — enables/disables camera */
+  /* Cam toggle */
   $('#party-cam').onclick = async () => {
     if (!party.localStream) {
       await partyStartMedia();
       if (!party.localStream) return;
     }
     partyToggleCam();
+    const btn = $('#party-cam');
+    if (btn) { btn.classList.toggle('off', !party.camOn); btn.textContent = party.camOn ? '📹 Cam On' : '📷 Cam Off'; }
   };
-  $('#party-mvol').oninput = e => partySetMovieVol(+e.target.value);
-  $('#party-vvol').oninput = e => partySetVoiceVol(+e.target.value);
-  if (party.isHost && $('#party-pick')) $('#party-pick').onclick = partyShowMoviePicker;
+  /* Volume sliders */
+  const mv = $('#party-mvol'); if (mv) mv.oninput = e => partySetMovieVol(+e.target.value);
+  const vv = $('#party-vvol'); if (vv) vv.oninput = e => partySetVoiceVol(+e.target.value);
+  /* Host buttons */
+  if (party.isHost && $('#party-pick')) $('#party-pick').onclick = () => { partyUnlockAudio(); partyShowMoviePicker(); };
   if (party.isHost && $('#party-screen')) $('#party-screen').onclick = () => { partyUnlockAudio(); if (party.screenStream) partyStopScreenShare(); else partyStartScreenShare(); };
   if (party.isHost && $('#party-local')) $('#party-local').onclick = () => { partyUnlockAudio(); partyShowLocalPicker(); };
+  /* View toggle */
+  if ($('#party-view-toggle')) {
+    $('#party-view-toggle').onclick = () => {
+      party.viewMode = party.viewMode === 'movie' ? 'call' : 'movie';
+      route();
+    };
+  }
   /* Track presence so others see you */
   if (party.channel) {
     party.channel.track({ userId: party.userId, name: party.userName, isHost: party.isHost });
