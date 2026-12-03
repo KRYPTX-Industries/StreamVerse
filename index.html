@@ -1266,6 +1266,7 @@ let party = {
   userName: store.get('sv_partyname', null) || ('Guest' + Math.floor(Math.random() * 999)),
   channel: null, videoEl: null, movieDoc: null, roomState: null,
   peers: new Map(), localStream: null, remoteStreams: new Map(),
+  screenStream: null, screenSharing: false, screenSharer: null, screenAudioSenders: [],
   movieVol: 1, voiceVol: 1, micOn: true, camOn: false,
   syncTimer: null, dbTimer: null
 };
@@ -1273,48 +1274,85 @@ store.set('sv_partyuid', party.userId);
 store.set('sv_partyname', party.userName);
 
 function initSupabase() {
-  if (sb || !SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase) return null;
-  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
-  return sb;
+  if (sb) return sb;
+  if (!window.supabase) {
+    console.error('Supabase library not loaded — CDN may be blocked or offline.');
+    toast('Supabase library failed to load. Open the console (F12) for details.');
+    return null;
+  }
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    toast('Paste your Supabase URL + publishable key in the code.');
+    return null;
+  }
+  try {
+    sb = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim(), { realtime: { params: { eventsPerSecond: 20 } } });
+    console.log('Supabase connected to:', SUPABASE_URL.trim());
+    return sb;
+  } catch (e) {
+    console.error('Supabase init error:', e);
+    toast('Supabase error: ' + e.message);
+    return null;
+  }
 }
+
+/* Diagnostic — run testSupabase() in the browser console (F12) to check your setup */
+async function testSupabase() {
+  console.log('=== Supabase Diagnostic ===');
+  console.log('1. Library loaded:', typeof window.supabase !== 'undefined');
+  console.log('2. SUPABASE_URL:', SUPABASE_URL ? '"' + SUPABASE_URL + '"' : '(empty)');
+  console.log('3. SUPABASE_ANON_KEY:', SUPABASE_ANON_KEY ? '"' + SUPABASE_ANON_KEY.slice(0, 20) + '..."' : '(empty)');
+  if (!initSupabase()) { console.log('4. Could not initialize. Fix the issues above.'); return; }
+  console.log('4. Client created OK.');
+  const { data, error } = await sb.from('watch_rooms').select('*').limit(1);
+  if (error) { console.error('5. Query failed:', error.message); console.log('   → The tables may not exist. Did you run supabase_setup.sql in the SQL editor?'); return; }
+  console.log('5. Tables exist. Connection working. Rooms in DB:', data?.length || 0);
+  console.log('=== Everything looks good ===');
+}
+window.testSupabase = testSupabase;
 
 const partyCode = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 
 /* Create a room — host flow */
 async function partyCreate(movieDoc) {
-  if (!initSupabase()) return toast('Set up Supabase first — paste URL + key in the code.');
+  if (!initSupabase()) return;
   const code = partyCode();
   party.code = code; party.isHost = true; party.movieDoc = movieDoc;
   try {
-    await sb.from('watch_rooms').insert({
+    const { error: e1 } = await sb.from('watch_rooms').insert({
       code, host_id: party.userId,
       movie_identifier: movieDoc?.identifier || null,
       movie_title: movieDoc?.title || null,
       is_playing: false, playback_pos: 0
     });
-    await sb.from('watch_participants').insert({
+    if (e1) { console.error('Room insert failed:', e1); toast('Could not create room: ' + e1.message); party.code = null; return; }
+    const { error: e2 } = await sb.from('watch_participants').insert({
       room_code: code, user_id: party.userId, name: party.userName, is_host: true
     });
+    if (e2) { console.error('Participant insert failed:', e2); toast('Could not join as host: ' + e2.message); return; }
+    console.log('Room created:', code);
     partyEnterRoom(code);
-  } catch (e) { console.error(e); toast('Could not create room. Check Supabase setup.'); }
+  } catch (e) { console.error('Create room error:', e); toast('Could not create room: ' + e.message); }
 }
 
 /* Join an existing room with a code */
 async function partyJoin(code) {
-  if (!initSupabase()) return toast('Set up Supabase first.');
+  if (!initSupabase()) return;
   code = code.trim().toUpperCase();
   if (!code) return toast('Enter a room code.');
   try {
-    const { data: room } = await sb.from('watch_rooms').select('*').eq('code', code).single();
-    if (!room) return toast('Room not found. Check the code.');
-    await sb.from('watch_participants').upsert({
+    const { data: room, error } = await sb.from('watch_rooms').select('*').eq('code', code).maybeSingle();
+    if (error) { console.error('Room query error:', error); toast('Database error: ' + error.message); return; }
+    if (!room) { console.log('Room not found:', code); return toast('Room not found. Check the code and make sure the host created it.'); }
+    const { error: e2 } = await sb.from('watch_participants').upsert({
       room_code: code, user_id: party.userId, name: party.userName, is_host: false
     }, { onConflict: 'room_code,user_id' });
+    if (e2) { console.error('Join insert error:', e2); toast('Could not join: ' + e2.message); return; }
     party.code = code; party.isHost = false;
     party.roomState = room;
     party.movieDoc = room.movie_identifier ? { identifier: room.movie_identifier, title: room.movie_title } : null;
+    console.log('Joined room:', code);
     partyEnterRoom(code);
-  } catch (e) { console.error(e); toast('Could not join room.'); }
+  } catch (e) { console.error('Join error:', e); toast('Could not join room: ' + e.message); }
 }
 
 /* Enter the room — set up realtime channel + sync + WebRTC */
@@ -1334,6 +1372,9 @@ function partyEnterRoom(code) {
   party.channel.on('broadcast', { event: 'rtc-offer' },  ({ payload }) => partyHandleRTC('offer', payload));
   party.channel.on('broadcast', { event: 'rtc-answer' }, ({ payload }) => partyHandleRTC('answer', payload));
   party.channel.on('broadcast', { event: 'rtc-ice' },    ({ payload }) => partyHandleRTC('ice', payload));
+  /* Screen share events — host shares their screen, everyone sees the movie */
+  party.channel.on('broadcast', { event: 'screen-start' }, ({ payload }) => partyHandleScreen('start', payload));
+  party.channel.on('broadcast', { event: 'screen-stop' },  ({ payload }) => partyHandleScreen('stop', payload));
   party.channel.subscribe(async (status) => {
     if (status === 'SUBSCRIBED') {
       await party.channel.track({ userId: party.userId, name: party.userName, isHost: party.isHost });
@@ -1345,6 +1386,7 @@ function partyEnterRoom(code) {
 /* Leave the room — clean up everything */
 async function partyLeave() {
   if (!party.code) return;
+  if (party.screenStream) { party.screenStream.getTracks().forEach(t => t.stop()); party.screenStream = null; party.screenSharing = false; }
   if (party.channel) { party.channel.unsubscribe(); party.channel = null; }
   party.peers.forEach(pc => { try { pc.close(); } catch {} }); party.peers.clear();
   party.remoteStreams.clear();
@@ -1508,6 +1550,108 @@ async function partyHandleRTC(type, payload) {
   }
 }
 
+/* ---------- SCREEN SHARING (lets host share ANY movie — embed servers, YouTube, anything) ---------- */
+/* Host shares their screen/tab. Participants see it in the main player area. Works with all movie sources. */
+
+async function partyStartScreenShare() {
+  if (!party.localStream) { toast('Start your mic first (click the Mic button).'); return; }
+  if (party.screenStream) return;
+  try {
+    party.screenStream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 30 },
+      audio: true  /* Request tab/system audio — Chrome supports this for tab sharing */
+    });
+    const screenVideo = party.screenStream.getVideoTracks()[0];
+    const screenAudio = party.screenStream.getAudioTracks()[0];
+    party.screenAudioSenders = [];
+    /* Replace camera video with screen video in all peer connections (no renegotiation needed) */
+    party.peers.forEach((pc, peerId) => {
+      const videoSender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+      if (videoSender && screenVideo) videoSender.replaceTrack(screenVideo);
+      /* Add screen audio track if available (requires renegotiation) */
+      if (screenAudio) {
+        const sender = pc.addTrack(screenAudio, party.screenStream);
+        party.screenAudioSenders.push({ peerId, sender });
+        pc.createOffer().then(offer => {
+          pc.setLocalDescription(offer);
+          party.channel.send({ type: 'broadcast', event: 'rtc-offer', payload: { to: peerId, from: party.userId, sdp: offer.sdp } });
+        }).catch(e => console.error('Renegotiation error:', e));
+      }
+    });
+    party.screenSharing = true;
+    party.channel.send({ type: 'broadcast', event: 'screen-start', payload: { userId: party.userId, hasAudio: !!screenAudio } });
+    /* Handle stop from browser UI */
+    screenVideo.onended = () => partyStopScreenShare();
+    toast('Screen sharing started! Play any movie and your friends will see it.');
+    if (!screenAudio) toast('Tip: in Chrome, select "Chrome Tab" and check "Share audio" to include movie sound.');
+    const btn = $('#party-screen');
+    if (btn) { btn.textContent = '⏹ Stop Sharing'; btn.classList.add('on'); }
+  } catch (e) {
+    console.error('Screen share error:', e);
+    toast('Screen share cancelled or denied.');
+    party.screenStream = null;
+  }
+}
+
+function partyStopScreenShare() {
+  if (!party.screenStream) return;
+  /* Restore camera video track */
+  if (party.localStream) {
+    const camVideo = party.localStream.getVideoTracks()[0];
+    party.peers.forEach((pc, peerId) => {
+      const videoSender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+      if (videoSender && camVideo) videoSender.replaceTrack(camVideo);
+    });
+  }
+  /* Remove screen audio tracks (requires renegotiation) */
+  if (party.screenAudioSenders) {
+    party.screenAudioSenders.forEach(({ peerId, sender }) => {
+      const pc = party.peers.get(peerId);
+      if (pc) {
+        pc.removeTrack(sender);
+        pc.createOffer().then(offer => {
+          pc.setLocalDescription(offer);
+          party.channel.send({ type: 'broadcast', event: 'rtc-offer', payload: { to: peerId, from: party.userId, sdp: offer.sdp } });
+        }).catch(() => {});
+      }
+    });
+    party.screenAudioSenders = [];
+  }
+  party.screenStream.getTracks().forEach(t => t.stop());
+  party.screenStream = null;
+  party.screenSharing = false;
+  party.channel.send({ type: 'broadcast', event: 'screen-stop', payload: { userId: party.userId } });
+  const btn = $('#party-screen');
+  if (btn) { btn.textContent = '🖥 Share Screen'; btn.classList.remove('on'); }
+}
+
+/* Participant side: show/hide the host's screen share in the main player area */
+function partyHandleScreen(action, payload) {
+  if (!payload || payload.userId === party.userId) return;
+  const container = $('#party-player');
+  if (!container) return;
+  if (action === 'start') {
+    party.screenSharer = payload.userId;
+    /* The host's remote stream now contains the screen video (via replaceTrack) */
+    const stream = party.remoteStreams.get(payload.userId);
+    if (stream) {
+      container.innerHTML = '';
+      const video = document.createElement('video');
+      video.autoplay = true; video.playsInline = true; video.controls = false;
+      video.srcObject = stream;
+      video.style.width = '100%'; video.style.height = '100%'; video.style.objectFit = 'contain';
+      container.appendChild(video);
+      if (!payload.hasAudio) toast('Host is sharing their screen. Movie audio may not be included — ask them to share tab audio.');
+      else toast('Host is sharing a movie — enjoy!');
+    } else {
+      container.innerHTML = '<div class="empty">Host is sharing their screen. Waiting for video…</div>';
+    }
+  } else if (action === 'stop') {
+    party.screenSharer = null;
+    container.innerHTML = '<div class="empty">' + (party.isHost ? 'Screen share stopped.' : 'Host stopped sharing.') + '</div>';
+  }
+}
+
 /* Update the participant grid from presence state + manage WebRTC peers */
 function partyUpdateParticipants(presenceState) {
   const list = Object.values(presenceState).flat();
@@ -1628,11 +1772,11 @@ function viewParty(main) {
       <div class="party-info">
         <h3>How it works</h3>
         <ul>
-          <li><b>Synchronized playback</b> works with free Archive movies ("Plays here" titles) — play, pause, and seek sync for everyone.</li>
-          <li><b>Embed server movies</b> (VidSrc, 2Embed, etc.) <b>cannot be synced</b> — the player is locked inside a cross-origin iframe with no playback API. For watch parties, pick a free Archive movie.</li>
+          <li><b>🖥 Share Screen (NEW!)</b> — the host shares their screen/tab and plays <b>ANY movie</b> (VidSrc, 2Embed, YouTube, anything). Everyone sees it in real time with movie audio + voice. This is the recommended way to watch new movies together.</li>
+          <li><b>🎬 Synced Movie</b> — synchronized play/pause/seek for free Archive movies ("Plays here" titles only). Embed server movies can't be synced this way.</li>
           <li><b>Voice + video</b> via WebRTC — up to 8 participants. <b>Use headphones</b> to avoid echo.</li>
           <li><b>Independent audio</b> — movie sound and voice play simultaneously with separate volume controls. The movie never pauses when someone speaks.</li>
-          <li><b>Late joiners</b> automatically sync to the current playback position.</li>
+          <li><b>Late joiners</b> automatically sync to the current playback position (Synced Movie mode).</li>
         </ul>
       </div>
     </div>`;
@@ -1649,7 +1793,7 @@ function viewParty(main) {
       <div class="party-code">Room: <b>${esc(party.code)}</b> — share this code with friends</div>
     </div>
     <div class="party-layout">
-      <div class="party-player" id="party-player">${party.movieDoc ? '<div class="player-load"><div class="spinner"></div></div>' : '<div class="empty">' + (party.isHost ? 'Click "Pick a movie" to start.' : 'Waiting for host to pick a movie…') + '</div>'}</div>
+      <div class="party-player" id="party-player">${party.movieDoc ? '<div class="player-load"><div class="spinner"></div></div>' : '<div class="empty">' + (party.isHost ? 'Click "Share Screen" to watch any movie, or "Synced Movie" for free Archive titles.' : 'Waiting for host to start…') + '</div>'}</div>
       <div class="party-sidebar">
         <div class="party-section">
           <h3>Participants</h3>
@@ -1665,7 +1809,7 @@ function viewParty(main) {
             <label>Movie volume: <input type="range" min="0" max="1" step="0.05" value="${party.movieVol}" id="party-mvol"></label>
             <label>Voice volume: <input type="range" min="0" max="1" step="0.05" value="${party.voiceVol}" id="party-vvol"></label>
           </div>
-          ${party.isHost ? '<button class="btn green" id="party-pick">Pick a movie</button>' : ''}
+          ${party.isHost ? '<button class="btn green" id="party-pick">🎬 Synced Movie</button><button class="btn white" id="party-screen">🖥 Share Screen</button>' : ''}
           <button class="btn red" id="party-leave">Leave Room</button>
         </div>
       </div>
@@ -1679,6 +1823,7 @@ function viewParty(main) {
   $('#party-mvol').oninput = e => partySetMovieVol(+e.target.value);
   $('#party-vvol').oninput = e => partySetVoiceVol(+e.target.value);
   if (party.isHost && $('#party-pick')) $('#party-pick').onclick = partyShowMoviePicker;
+  if (party.isHost && $('#party-screen')) $('#party-screen').onclick = () => { if (party.screenStream) partyStopScreenShare(); else partyStartScreenShare(); };
   /* Start media (requests mic + cam permission) */
   if (!party.localStream) {
     partyStartMedia().then(() => {
