@@ -236,6 +236,7 @@ main{min-height:60vh}
 .participant-tile{position:relative;aspect-ratio:4/3;background:var(--bg3);border-radius:6px;overflow:hidden}
 .participant-tile video{width:100%;height:100%;object-fit:cover}
 .participant-name{position:absolute;bottom:4px;left:4px;background:#000a;color:#fff;padding:2px 6px;border-radius:3px;font-size:.72rem}
+.conn-status{margin-left:4px;font-weight:700}
 .party-btns{display:flex;gap:8px;margin-bottom:12px}
 .party-btns .btn{flex:1;justify-content:center;font-size:.85rem;padding:8px}
 .party-btns .btn.off{opacity:.5;background:#444}
@@ -1267,6 +1268,7 @@ let party = {
   channel: null, videoEl: null, movieDoc: null, roomState: null,
   peers: new Map(), localStream: null, remoteStreams: new Map(),
   screenStream: null, screenSharing: false, screenSharer: null, screenAudioSenders: [],
+  localPlayMovie: null, audioUnlocked: false, audioCtx: null,
   movieVol: 1, voiceVol: 1, micOn: true, camOn: false,
   syncTimer: null, dbTimer: null
 };
@@ -1375,6 +1377,8 @@ function partyEnterRoom(code) {
   /* Screen share events — host shares their screen, everyone sees the movie */
   party.channel.on('broadcast', { event: 'screen-start' }, ({ payload }) => partyHandleScreen('start', payload));
   party.channel.on('broadcast', { event: 'screen-stop' },  ({ payload }) => partyHandleScreen('stop', payload));
+  /* Local play events — each device loads the embed player itself (works on mobile) */
+  party.channel.on('broadcast', { event: 'local-play' }, ({ payload }) => partyHandleLocalPlay(payload));
   party.channel.subscribe(async (status) => {
     if (status === 'SUBSCRIBED') {
       await party.channel.track({ userId: party.userId, name: party.userName, isHost: party.isHost });
@@ -1387,6 +1391,7 @@ function partyEnterRoom(code) {
 async function partyLeave() {
   if (!party.code) return;
   if (party.screenStream) { party.screenStream.getTracks().forEach(t => t.stop()); party.screenStream = null; party.screenSharing = false; }
+  party.localPlayMovie = null;
   if (party.channel) { party.channel.unsubscribe(); party.channel = null; }
   party.peers.forEach(pc => { try { pc.close(); } catch {} }); party.peers.clear();
   party.remoteStreams.clear();
@@ -1518,6 +1523,10 @@ function partyCreatePeer(peerId) {
     console.log('WebRTC ICE (' + peerId.slice(0, 6) + '):', pc.iceConnectionState);
     if (pc.iceConnectionState === 'failed') toast('Voice connection failed — check your network or try again.');
   };
+  pc.onconnectionstatechange = () => {
+    console.log('WebRTC conn (' + peerId.slice(0, 6) + '):', pc.connectionState);
+    partyUpdateConnectionStatus();
+  };
   return pc;
 }
 
@@ -1539,10 +1548,11 @@ function partyAttachStream(peerId, stream) {
   audio.play().catch(() => {}); /* explicitly play — catches autoplay-blocked errors */
 }
 
-/* Initiate a WebRTC offer to a new peer (lower userId initiates to avoid duplicate offers) */
+/* Initiate a WebRTC offer to a new peer (lower userId initiates to avoid duplicate offers).
+   Works even without local media — the peer connection establishes, and tracks are added
+   later when the user enables mic/cam or starts screen share (renegotiation). */
 async function partyInitiateOffer(peerId) {
   if (!party.localStream) await partyStartMedia();
-  if (!party.localStream) return;
   const pc = partyCreatePeer(peerId);
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
@@ -1694,6 +1704,102 @@ function partyHandleScreen(action, payload) {
   }
 }
 
+/* ---------- AUDIO UNLOCK (iOS/mobile require a user gesture before audio can play) ---------- */
+function partyUnlockAudio() {
+  if (party.audioUnlocked) return;
+  party.audioUnlocked = true;
+  /* Web Audio API unlock — resumes a suspended AudioContext during a user gesture */
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const source = ctx.createBufferSource();
+    source.connect(ctx.destination);
+    source.start(0);
+    if (ctx.state === 'suspended') ctx.resume();
+    party.audioCtx = ctx;
+  } catch {}
+  /* Prime all existing remote audio elements */
+  document.querySelectorAll('audio[id^="party-audio-"]').forEach(a => a.play().catch(() => {}));
+}
+
+/* ---------- LOCAL PLAY (works on EVERY device — each person loads the embed player on their own device) ---------- */
+/* Real video quality on every device, voice chat simultaneously, but no playback sync — everyone presses play themselves. */
+function partyLocalPlay(tmdbId, type, title, season = 1, episode = 1) {
+  if (!party.channel) return;
+  party.localPlayMovie = { tmdbId, type, title, season, episode };
+  party.channel.send({ type: 'broadcast', event: 'local-play', payload: { tmdbId, type, title, season, episode, userId: party.userId } });
+  partyShowLocalPlayer(tmdbId, type, title, season, episode);
+}
+
+function partyShowLocalPlayer(tmdbId, type, title, season, episode) {
+  const container = $('#party-player');
+  if (!container) return;
+  const list = SERVERS[type] || SERVERS.movie;
+  const src = type === 'tv' ? list[0].url(tmdbId, season, episode) : list[0].url(tmdbId);
+  container.innerHTML = `<iframe src="${esc(src)}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="origin" sandbox="allow-scripts allow-same-origin" style="width:100%;height:100%;border:0;background:#000"></iframe>`;
+  const note = document.createElement('div');
+  note.style.cssText = 'position:absolute;top:0;left:0;right:0;background:#000a;color:#fff;padding:5px 12px;font-size:.72rem;z-index:2;pointer-events:none';
+  note.textContent = '🔗 Local Play — "' + title + '" plays on YOUR device. Coordinate with voice ("play it now!").';
+  container.appendChild(note);
+}
+
+function partyHandleLocalPlay(payload) {
+  if (!payload || payload.userId === party.userId) return;
+  partyShowLocalPlayer(payload.tmdbId, payload.type, payload.title, payload.season, payload.episode);
+  toast('Host started: ' + payload.title + ' — press play when ready!');
+}
+
+/* Movie picker for Local Play — shows TMDB movies/TV (works on every device) */
+function partyShowLocalPicker() {
+  const modal = openModal(`<div class="m-body">
+    <h3>Pick a movie or show — Local Play</h3>
+    <p class="small">Each person plays the movie on their OWN device — real video quality, works on phones. Voice chat continues. No sync — press play together ("3… 2… 1… play!").</p>
+    <div class="chips" id="party-local-tabs"><button class="chip on" data-t="movie">Movies</button><button class="chip" data-t="tv">TV Shows</button></div>
+    <div id="party-local-list"></div>
+  </div>`);
+  const loadList = async type => {
+    const list = $('#party-local-list', modal);
+    if (!list) return;
+    list.innerHTML = '<div class="skel"></div>'.repeat(8);
+    try {
+      const d = await tmdb('/discover/' + type, { sort_by: 'popularity.desc', 'vote_count.gte': 20, page: 1 });
+      list.innerHTML = '';
+      const grid = document.createElement('div'); grid.className = 'more';
+      d.results.forEach(it => {
+        const c = makeCard(it, type);
+        if (c) {
+          c.onclick = () => {
+            closeModal();
+            partyLocalPlay(it.id, type, it.title || it.name, 1, 1);
+          };
+          grid.appendChild(c);
+        }
+      });
+      list.appendChild(grid);
+    } catch { list.innerHTML = '<p class="empty">Could not load.</p>'; }
+  };
+  $('#party-local-tabs', modal).onclick = e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    modal.querySelectorAll('#party-local-tabs .chip').forEach(x => x.classList.toggle('on', x === c));
+    loadList(c.dataset.t);
+  };
+  loadList('movie');
+}
+
+/* Connection status badge on participant tiles */
+function partyUpdateConnectionStatus() {
+  party.peers.forEach((pc, peerId) => {
+    const tile = document.querySelector('.participant-tile[data-uid="' + peerId + '"] .participant-name');
+    if (!tile) return;
+    let span = tile.querySelector('.conn-status');
+    if (!span) { span = document.createElement('span'); span.className = 'conn-status'; tile.appendChild(span); }
+    const state = pc.connectionState;
+    if (state === 'connected') { span.textContent = ' ✓'; span.style.color = '#46d369'; }
+    else if (state === 'connecting' || state === 'new') { span.textContent = ' ⏳'; span.style.color = '#f5a623'; }
+    else if (state === 'failed' || state === 'disconnected') { span.textContent = ' ✗'; span.style.color = '#ff6b6b'; }
+    else { span.textContent = ''; }
+  });
+}
+
 /* Update the participant grid from presence state + manage WebRTC peers */
 function partyUpdateParticipants(presenceState) {
   const list = Object.values(presenceState).flat();
@@ -1718,11 +1824,14 @@ function partyUpdateParticipants(presenceState) {
   /* Re-attach remote streams */
   party.remoteStreams.forEach((stream, pid) => partyAttachStream(pid, stream));
   /* Initiate WebRTC for new peers (lower userId initiates) */
-  if (!party.localStream) return;
   list.forEach(p => {
     if (p.userId === party.userId || party.peers.has(p.userId)) return;
     if (party.userId < p.userId) partyInitiateOffer(p.userId);
   });
+  /* Host: re-broadcast local-play info so late joiners get the movie */
+  if (party.isHost && party.localPlayMovie) {
+    party.channel.send({ type: 'broadcast', event: 'local-play', payload: { ...party.localPlayMovie, userId: party.userId } });
+  }
 }
 
 /* Toggle mic on/off */
@@ -1812,13 +1921,13 @@ function viewParty(main) {
         </div>
       </div>
       <div class="party-info">
-        <h3>How it works</h3>
+        <h3>How it works — 3 ways to watch</h3>
         <ul>
-          <li><b>🖥 Share Screen (NEW!)</b> — the host shares their screen/tab and plays <b>ANY movie</b> (VidSrc, 2Embed, YouTube, anything). Everyone sees it in real time with movie audio + voice. This is the recommended way to watch new movies together.</li>
-          <li><b>🎬 Synced Movie</b> — synchronized play/pause/seek for free Archive movies ("Plays here" titles only). Embed server movies can't be synced this way.</li>
-          <li><b>Voice + video</b> via WebRTC — up to 8 participants. <b>Use headphones</b> to avoid echo.</li>
+          <li><b>🔗 Local Play</b> — <b>works on EVERY device including phones.</b> Each person plays the movie on their OWN device at real quality. Voice chat while watching. No sync — press play together.</li>
+          <li><b>🖥 Share Screen</b> — host shares their screen/tab and plays <b>any movie</b>. Everyone sees it live with audio + voice. Desktop Chrome/Edge/Firefox only.</li>
+          <li><b>🎬 Synced Movie</b> — real sync (play/pause/seek) for free Archive movies ("Plays here" titles) on any device.</li>
+          <li><b>Voice + camera</b> via WebRTC — works on all modern browsers and phones. Up to 8 participants. <b>Use headphones</b> to avoid echo.</li>
           <li><b>Independent audio</b> — movie sound and voice play simultaneously with separate volume controls. The movie never pauses when someone speaks.</li>
-          <li><b>Late joiners</b> automatically sync to the current playback position (Synced Movie mode).</li>
         </ul>
       </div>
     </div>`;
@@ -1835,7 +1944,7 @@ function viewParty(main) {
       <div class="party-code">Room: <b>${esc(party.code)}</b> — share this code with friends</div>
     </div>
     <div class="party-layout">
-      <div class="party-player" id="party-player">${party.movieDoc ? '<div class="player-load"><div class="spinner"></div></div>' : '<div class="empty">' + (party.isHost ? 'Click "Share Screen" to watch any movie, or "Synced Movie" for free Archive titles.' : 'Waiting for host to start…') + '</div>'}</div>
+      <div class="party-player" id="party-player">${party.movieDoc ? '<div class="player-load"><div class="spinner"></div></div>' : party.localPlayMovie ? '<div class="player-load"><div class="spinner"></div></div>' : '<div class="empty">' + (party.isHost ? 'Pick a mode below: 🎬 Synced (Archive), 🖥 Share Screen (desktop), or 🔗 Local Play (any movie, all devices).' : 'Waiting for host to start…') + '</div>'}</div>
       <div class="party-sidebar">
         <div class="party-section">
           <h3>Participants</h3>
@@ -1851,7 +1960,7 @@ function viewParty(main) {
             <label>Movie volume: <input type="range" min="0" max="1" step="0.05" value="${party.movieVol}" id="party-mvol"></label>
             <label>Voice volume: <input type="range" min="0" max="1" step="0.05" value="${party.voiceVol}" id="party-vvol"></label>
           </div>
-          ${party.isHost ? '<button class="btn green" id="party-pick">🎬 Synced Movie</button><button class="btn white" id="party-screen">🖥 Share Screen</button>' : ''}
+          ${party.isHost ? '<button class="btn green" id="party-pick">🎬 Synced Movie</button><button class="btn white" id="party-screen">🖥 Share Screen</button><button class="btn grey" id="party-local">🔗 Local Play</button>' : ''}
           <button class="btn red" id="party-leave">Leave Room</button>
         </div>
       </div>
@@ -1865,7 +1974,8 @@ function viewParty(main) {
   $('#party-mvol').oninput = e => partySetMovieVol(+e.target.value);
   $('#party-vvol').oninput = e => partySetVoiceVol(+e.target.value);
   if (party.isHost && $('#party-pick')) $('#party-pick').onclick = partyShowMoviePicker;
-  if (party.isHost && $('#party-screen')) $('#party-screen').onclick = () => { if (party.screenStream) partyStopScreenShare(); else partyStartScreenShare(); };
+  if (party.isHost && $('#party-screen')) $('#party-screen').onclick = () => { partyUnlockAudio(); if (party.screenStream) partyStopScreenShare(); else partyStartScreenShare(); };
+  if (party.isHost && $('#party-local')) $('#party-local').onclick = () => { partyUnlockAudio(); partyShowLocalPicker(); };
   /* Track presence so others see you — but DON'T auto-request mic/cam (that causes permission prompts on room entry).
      User clicks Mic/Cam/Share Screen to enable voice/video. */
   if (party.channel && !party.localStream) {
@@ -1873,6 +1983,10 @@ function viewParty(main) {
   }
   /* If there's a movie, play it */
   if (party.movieDoc) partyPlayMovie(party.movieDoc);
+  /* If there's a local play movie, show it */
+  if (party.localPlayMovie) partyShowLocalPlayer(party.localPlayMovie.tmdbId, party.localPlayMovie.type, party.localPlayMovie.title, party.localPlayMovie.season, party.localPlayMovie.episode);
+  /* Unlock audio on first user interaction (iOS/mobile requirement) */
+  page.addEventListener('click', partyUnlockAudio);
   /* Re-render participants from current presence */
   if (party.channel) {
     const state = party.channel.presenceState();
