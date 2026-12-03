@@ -1504,26 +1504,39 @@ function partyCreatePeer(peerId) {
   if (party.peers.has(peerId)) return party.peers.get(peerId);
   const pc = new RTCPeerConnection({ iceServers: RTC_ICES });
   party.peers.set(peerId, pc);
+  pc._iceQueue = []; /* queue ICE candidates that arrive before remote description is set */
   if (party.localStream) party.localStream.getTracks().forEach(t => pc.addTrack(t, party.localStream));
-  pc.ontrack = (e) => { party.remoteStreams.set(peerId, e.streams[0]); partyAttachStream(peerId, e.streams[0]); };
+  pc.ontrack = (e) => {
+    console.log('WebRTC: received', e.track.kind, 'track from', peerId.slice(0, 6));
+    party.remoteStreams.set(peerId, e.streams[0]);
+    partyAttachStream(peerId, e.streams[0]);
+  };
   pc.onicecandidate = (e) => {
     if (e.candidate) party.channel.send({ type: 'broadcast', event: 'rtc-ice', payload: { to: peerId, from: party.userId, candidate: e.candidate } });
+  };
+  pc.oniceconnectionstatechange = () => {
+    console.log('WebRTC ICE (' + peerId.slice(0, 6) + '):', pc.iceConnectionState);
+    if (pc.iceConnectionState === 'failed') toast('Voice connection failed — check your network or try again.');
   };
   return pc;
 }
 
-/* Attach a remote stream to the participant's audio + video elements */
+/* Attach a remote stream to the participant's audio + video elements.
+   Audio is appended to <body> (not the participant grid) so it persists across page changes
+   and plays reliably. We also call play() explicitly because autoplay can be blocked. */
 function partyAttachStream(peerId, stream) {
   const video = $('#party-vid-' + peerId);
   if (video) { video.srcObject = stream; }
-  let audio = $('#party-audio-' + peerId);
+  let audio = document.getElementById('party-audio-' + peerId);
   if (!audio) {
     audio = document.createElement('audio');
     audio.id = 'party-audio-' + peerId;
-    audio.autoplay = true; audio.volume = party.voiceVol;
-    const c = $('#party-participants'); if (c) c.appendChild(audio);
+    audio.autoplay = true;
+    audio.volume = party.voiceVol;
+    document.body.appendChild(audio);
   }
   audio.srcObject = stream;
+  audio.play().catch(() => {}); /* explicitly play — catches autoplay-blocked errors */
 }
 
 /* Initiate a WebRTC offer to a new peer (lower userId initiates to avoid duplicate offers) */
@@ -1536,7 +1549,7 @@ async function partyInitiateOffer(peerId) {
   party.channel.send({ type: 'broadcast', event: 'rtc-offer', payload: { to: peerId, from: party.userId, sdp: offer.sdp } });
 }
 
-/* Handle incoming WebRTC signaling (offer, answer, ICE) */
+/* Handle incoming WebRTC signaling (offer, answer, ICE) — with ICE candidate queueing */
 async function partyHandleRTC(type, payload) {
   if (!payload || payload.to !== party.userId) return;
   const fromId = payload.from;
@@ -1545,15 +1558,22 @@ async function partyHandleRTC(type, payload) {
     if (!party.localStream) await partyStartMedia();
     const pc = partyCreatePeer(fromId);
     await pc.setRemoteDescription({ type: 'offer', sdp: payload.sdp });
+    /* Process any ICE candidates that arrived before the remote description was set */
+    while (pc._iceQueue && pc._iceQueue.length) { try { await pc.addIceCandidate(pc._iceQueue.shift()); } catch {} }
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     party.channel.send({ type: 'broadcast', event: 'rtc-answer', payload: { to: fromId, from: party.userId, sdp: answer.sdp } });
   } else if (type === 'answer') {
     const pc = party.peers.get(fromId);
-    if (pc) try { await pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp }); } catch {}
+    if (pc) {
+      try { await pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp }); } catch {}
+      while (pc._iceQueue && pc._iceQueue.length) { try { await pc.addIceCandidate(pc._iceQueue.shift()); } catch {} }
+    }
   } else if (type === 'ice') {
     const pc = party.peers.get(fromId);
-    if (pc && pc.remoteDescription) try { await pc.addIceCandidate(payload.candidate); } catch {}
+    if (!pc) return;
+    if (pc.remoteDescription) { try { await pc.addIceCandidate(payload.candidate); } catch {} }
+    else if (pc._iceQueue) pc._iceQueue.push(payload.candidate); /* queue until remote description is set */
   }
 }
 
@@ -1562,6 +1582,11 @@ async function partyHandleRTC(type, payload) {
 
 async function partyStartScreenShare() {
   if (party.screenStream) return;
+  /* Feature check — getDisplayMedia is not available on Safari, mobile browsers, or non-HTTPS */
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+    toast('Screen share is not supported on this browser. Use Chrome or Edge on a desktop computer.');
+    return;
+  }
   /* Ensure mic is enabled first (for voice alongside the movie) */
   if (!party.localStream) {
     toast('Enabling microphone for voice…');
