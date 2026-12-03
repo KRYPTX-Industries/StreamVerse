@@ -1495,11 +1495,21 @@ async function partyPlayMovie(doc) {
    and video never reach peers that were connected before getUserMedia succeeded. */
 async function partyStartMedia() {
   if (party.localStream) return party.localStream;
+  /* Secure context check — getUserMedia ONLY works on HTTPS or localhost.
+     file:// and http:// origins are blocked by Chrome/Firefox/Safari. */
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    toast('Mic/camera needs HTTPS. Upload streamverse.html to GitHub Pages (or any HTTPS host) — it won\'t work if you open the file directly.');
+    console.error('getUserMedia blocked: insecure context. Current origin:', location.origin, '— must be HTTPS or localhost');
+    return null;
+  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    toast('This browser does not support mic/camera access. Try Chrome, Edge, or Firefox.');
+    toast('This browser does not support mic/camera access, or the page is not on HTTPS. Try Chrome, Edge, or Firefox on an HTTPS site.');
+    console.error('navigator.mediaDevices unavailable. Origin:', location.origin, 'isSecureContext:', window.isSecureContext);
     return null;
   }
   try {
+    /* Request audio + video together. Some browsers won't prompt if only audio is requested
+       after a previous denial, so we request both. Video track is disabled by default (camOn=false). */
     party.localStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' }
@@ -1544,11 +1554,23 @@ async function partyStartMedia() {
     }
     return party.localStream;
   } catch (e) {
-    console.error('getUserMedia error:', e.name, e.message);
-    if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') toast('Permission denied. Click the 🔒 icon in the address bar → Site settings → allow Camera & Microphone → refresh.');
-    else if (e.name === 'NotFoundError') toast('No microphone/camera found. Check your devices.');
-    else if (e.name === 'NotReadableError') toast('Camera/mic is in use by another app. Close it and try again.');
-    else toast('Mic/cam error: ' + e.message);
+    console.error('getUserMedia error:', e.name, e.message, '| origin:', location.origin, '| isSecureContext:', window.isSecureContext);
+    if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
+      toast('Mic permission denied. Click the 🔒 icon in the address bar → Site settings → allow Camera & Microphone → refresh.');
+    } else if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') {
+      /* NotFoundError can also appear on insecure origins or when the device is locked by another app */
+      if (window.isSecureContext === false) {
+        toast('No mic found — the page is not on HTTPS. Upload to GitHub Pages and open it from there.');
+      } else {
+        toast('No microphone found. Check your devices — or close other apps using the mic (Zoom, Discord, etc.) and try again.');
+      }
+    } else if (e.name === 'NotReadableError') {
+      toast('Camera/mic is in use by another app (Zoom, Discord, OBS, etc.). Close it and try again.');
+    } else if (e.name === 'SecurityError') {
+      toast('Blocked by browser security. The page must be on HTTPS (GitHub Pages) — not opened as a local file.');
+    } else {
+      toast('Mic/cam error: ' + e.name + ' — ' + e.message);
+    }
     return null;
   }
 }
@@ -1809,15 +1831,27 @@ function partyShowLocalPlayer(tmdbId, type, title, season, episode, serverId = n
   if (!container) return;
   const list = SERVERS[type] || SERVERS.movie;
   const server = list.find(s => s.id === serverId) || list[0];
-  const src = type === 'tv' ? server.url(tmdbId, season, episode) : server.url(tmdbId);
+  /* Apply ?hq=1 for VidSrc when QUALITY is high, matching openEmbed behavior */
+  let src = type === 'tv' ? server.url(tmdbId, season, episode) : server.url(tmdbId);
+  if (QUALITY === 'high' && server.id === 'vidsrc') src += (src.includes('?') ? '&' : '?') + 'hq=1';
   const serverOptions = list.map(s => '<option value="' + s.id + '"' + (s.id === server.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('');
   const isHost = party.isHost;
+  /* Sandbox ONLY when ADBLOCK is ON. Embed servers detect sandbox and refuse to load,
+     so default (ADBLOCK off) = no sandbox attribute. Same logic as setPlayerSrc. */
+  const sandboxAttr = ADBLOCK ? ' sandbox="allow-scripts allow-same-origin"' : '';
   container.innerHTML = '<div class="party-local-bar"><label>Server:</label>' +
     '<select class="select" id="party-local-server"' + (isHost ? '' : ' disabled') + '>' + serverOptions + '</select>' +
     '</div><div style="position:relative;flex:1;min-height:0">' +
-    '<iframe src="' + esc(src) + '" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="origin" sandbox="allow-scripts allow-same-origin" style="width:100%;height:100%;border:0;background:#000"></iframe>' +
+    '<iframe src="' + esc(src) + '" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="origin"' + sandboxAttr + ' style="width:100%;height:100%;border:0;background:#000"></iframe>' +
     '<div class="party-local-note">' + esc('Local Play — "' + title + '" on YOUR device. Press play together — "3... 2... 1... play!"') + '</div>' +
     '</div>';
+  /* If ADBLOCK is on, show a hint that the sandbox might block playback */
+  if (ADBLOCK) {
+    const hint = document.createElement('div');
+    hint.style.cssText = 'position:absolute;bottom:8px;left:8px;right:8px;background:#e50914;color:#fff;padding:8px 10px;border-radius:4px;font-size:.78rem;z-index:3;text-align:center';
+    hint.textContent = 'Ad-block (sandbox) is ON — if the video won\'t load, turn off the shield icon in the main player or disable ad-block.';
+    container.querySelector('div[style*="position:relative"]')?.appendChild(hint);
+  }
   /* Host can change server — syncs to everyone */
   const sel = $('#party-local-server');
   if (sel && isHost) {
@@ -2043,9 +2077,14 @@ function viewParty(main) {
   }
   /* Not in a room — show create/join */
   if (!party.code) {
+    /* Warn if not on HTTPS — voice/video won't work */
+    const httpsWarning = (window.isSecureContext === false)
+      ? '<div class="notice" style="background:#3a0508;border-color:#e50914;margin-bottom:16px"><h3 style="color:#ff6b6b">HTTPS required for voice &amp; camera</h3><p>Mic and camera access only works on HTTPS sites. You\'re currently on <code>' + esc(location.origin) + '</code>. Upload <b>streamverse.html</b> to GitHub Pages (or any HTTPS host) and open it from there. Voice chat won\'t work if you open the file directly from your computer.</p></div>'
+      : '';
     page.innerHTML = `<div class="party-create">
       <h1>Watch Party</h1>
       <p>Watch movies together with friends — synchronized playback, voice, and video.</p>
+      ${httpsWarning}
       <div class="party-actions">
         <button class="btn green" id="pcreate">Create a Room</button>
         <div class="party-join">
