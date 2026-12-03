@@ -1249,7 +1249,7 @@ function closePlayer() {
 /* Backend: Supabase (database + realtime). Paste your project URL + anon key below.
    Setup: run supabase_setup.sql in Supabase SQL editor, then paste URL + key here. */
 const SUPABASE_URL = 'https://xgrxaxlhubjuzakzwjux.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_BJF8wfGGd_SZaa3PZvSXeg__CNjxz0F';
+const SUPABASE_ANON_KEY = 'sb_publishable_ZZTg-h-SP2jA8eRRsBHjTg_jB4ty9aM';
 const RTC_ICES = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
@@ -1485,9 +1485,16 @@ async function partyStartMedia() {
     });
     party.localStream.getAudioTracks().forEach(t => t.enabled = party.micOn);
     party.localStream.getVideoTracks().forEach(t => t.enabled = party.camOn);
+    /* After getting media, re-trigger presence so peers can connect */
+    if (party.channel) {
+      const state = party.channel.presenceState();
+      if (Object.keys(state).length) partyUpdateParticipants(state);
+    }
     return party.localStream;
   } catch (e) {
-    toast('Mic/cam access denied. You can still watch the movie.');
+    if (e.name === 'NotAllowedError') toast('Permission denied. Click the 🔒 icon in the address bar → Site settings → allow Camera & Microphone → refresh the page.');
+    else if (e.name === 'NotFoundError') toast('No microphone/camera found. Check your devices.');
+    else toast('Mic/cam error: ' + e.message);
     return null;
   }
 }
@@ -1554,15 +1561,24 @@ async function partyHandleRTC(type, payload) {
 /* Host shares their screen/tab. Participants see it in the main player area. Works with all movie sources. */
 
 async function partyStartScreenShare() {
-  if (!party.localStream) { toast('Start your mic first (click the Mic button).'); return; }
   if (party.screenStream) return;
+  /* Ensure mic is enabled first (for voice alongside the movie) */
+  if (!party.localStream) {
+    toast('Enabling microphone for voice…');
+    await partyStartMedia();
+    if (!party.localStream) { toast('Mic permission needed for voice. Click the 🔒 icon → allow Microphone → try again.'); return; }
+  }
   try {
     party.screenStream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: 30 },
-      audio: true  /* Request tab/system audio — Chrome supports this for tab sharing */
+      video: { frameRate: 30, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }  /* raw movie audio — no processing */
     });
     const screenVideo = party.screenStream.getVideoTracks()[0];
     const screenAudio = party.screenStream.getAudioTracks()[0];
+    /* contentHint='detail' tells the encoder to prioritize sharp detail over smooth motion — better for movies */
+    if (screenVideo && screenVideo.contentHint !== undefined) {
+      try { screenVideo.contentHint = 'detail'; } catch {}
+    }
     party.screenAudioSenders = [];
     /* Replace camera video with screen video in all peer connections (no renegotiation needed) */
     party.peers.forEach((pc, peerId) => {
@@ -1583,12 +1599,13 @@ async function partyStartScreenShare() {
     /* Handle stop from browser UI */
     screenVideo.onended = () => partyStopScreenShare();
     toast('Screen sharing started! Play any movie and your friends will see it.');
-    if (!screenAudio) toast('Tip: in Chrome, select "Chrome Tab" and check "Share audio" to include movie sound.');
+    if (!screenAudio) toast('No tab audio. For movie sound: use Chrome, pick "Chrome Tab", check "Share audio".');
     const btn = $('#party-screen');
     if (btn) { btn.textContent = '⏹ Stop Sharing'; btn.classList.add('on'); }
   } catch (e) {
     console.error('Screen share error:', e);
-    toast('Screen share cancelled or denied.');
+    if (e.name === 'NotAllowedError') toast('Screen share denied. Click the 🔒 icon → allow Screen Capture → try again.');
+    else toast('Screen share error: ' + e.message);
     party.screenStream = null;
   }
 }
@@ -1824,11 +1841,10 @@ function viewParty(main) {
   $('#party-vvol').oninput = e => partySetVoiceVol(+e.target.value);
   if (party.isHost && $('#party-pick')) $('#party-pick').onclick = partyShowMoviePicker;
   if (party.isHost && $('#party-screen')) $('#party-screen').onclick = () => { if (party.screenStream) partyStopScreenShare(); else partyStartScreenShare(); };
-  /* Start media (requests mic + cam permission) */
-  if (!party.localStream) {
-    partyStartMedia().then(() => {
-      if (party.channel) party.channel.track({ userId: party.userId, name: party.userName, isHost: party.isHost });
-    });
+  /* Track presence so others see you — but DON'T auto-request mic/cam (that causes permission prompts on room entry).
+     User clicks Mic/Cam/Share Screen to enable voice/video. */
+  if (party.channel && !party.localStream) {
+    party.channel.track({ userId: party.userId, name: party.userName, isHost: party.isHost });
   }
   /* If there's a movie, play it */
   if (party.movieDoc) partyPlayMovie(party.movieDoc);
